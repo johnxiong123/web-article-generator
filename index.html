@@ -224,56 +224,37 @@ body {
 .article-body th { background:var(--bg); font-weight:600; }
 .article-body a { color:var(--accent); }
 
-/* ===== Image in article (clean in preview, editable in edit mode) ===== */
-.image-card {
-  margin: 24px auto;
-  text-align: center;
-}
-.image-card img {
-  max-width: 100%;
-  border-radius: 8px;
-  display: block;
-  margin: 0 auto;
-}
-
-/* In edit mode, add hover controls */
-.edit-mode .image-card {
+/* ===== Image in article (PRD B2: yellow highlight) ===== */
+.img-placeholder {
+  margin: 20px 0; padding: 6px;
+  border: 2px dashed #f0b400;
+  background: #fffbe6;
   border-radius: var(--radius);
-  overflow: hidden;
-  background: var(--card-bg);
-  box-shadow: var(--shadow);
-  border: 1px solid var(--border);
+  text-align: center;
   position: relative;
+  transition: box-shadow .2s;
 }
-.edit-mode .image-card img { border-radius: 0; }
-.edit-mode .image-card-bar {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 8px 14px; font-size: 12px; color: var(--text-secondary);
-  background: var(--bg);
-  opacity: 0; transition: opacity .15s;
+.img-placeholder img { max-width:100%; border-radius: 4px; display:block; }
+.img-placeholder figcaption {
+  color: #b8860b; font-size: 12px; margin-top: 5px;
+  display: flex; align-items: center; justify-content: center; gap: 6px;
 }
-.edit-mode .image-card:hover .image-card-bar { opacity: 1; }
-.image-card-bar .img-label { display: flex; align-items: center; gap: 6px; }
-.image-card-bar .img-label .dot {
-  width: 8px; height: 8px; border-radius: 50%;
-  background: var(--accent);
+.img-placeholder figcaption .tag {
+  background: #f0b400; color: #fff; font-size: 10px;
+  padding: 1px 7px; border-radius: 3px; font-weight: 600;
 }
-.img-action-btn {
-  border: 1px solid var(--border); background: var(--card-bg);
-  padding: 3px 9px; border-radius: 12px; cursor: pointer;
-  font-size: 11px; color: var(--text-secondary); transition: all .15s;
-  font-family: var(--font-body);
+[data-theme="dark"] .img-placeholder {
+  background: rgba(240,180,0,.1);
+  border-color: rgba(240,180,0,.5);
 }
-.img-action-btn:hover { border-color: var(--accent); color: var(--accent); }
-.img-action-btn.danger:hover { border-color: #e74c3c; color: #e74c3c; }
+[data-theme="dark"] .img-placeholder figcaption { color: #f0b400; }
 
-/* Missing image warning */
 .img-missing {
-  margin: 16px 0; padding: 14px;
+  margin: 20px 0; padding: 14px;
   border: 2px dashed #e74c3c;
   background: #fdecea; color: #c0392b;
   border-radius: var(--radius);
-  text-align: center; font-size: 14px;
+  text-align: center; font-size: 13px;
 }
 [data-theme="dark"] .img-missing {
   background: rgba(231,76,60,.1);
@@ -281,14 +262,64 @@ body {
   color: #e74c3c;
 }
 
-/* Drop zone indicator */
-.drop-line {
-  height: 6px; background: var(--accent);
-  margin: 6px 0; border-radius: 3px;
-  animation: dropPulse .8s ease-in-out infinite;
-  box-shadow: 0 0 12px rgba(91,127,255,.5);
+/* ===== Insert "+" button between blocks ===== */
+.insert-btn {
+  display: none;
+  width: 100%; height: 28px;
+  margin: 4px 0;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  background: var(--accent-light);
+  color: var(--accent);
+  font-size: 18px; line-height: 26px; text-align: center;
+  cursor: pointer; transition: all .15s;
 }
-@keyframes dropPulse { 0%,100%{opacity:1; transform:scaleY(1);} 50%{opacity:.6; transform:scaleY(1.8);} }
+.insert-btn:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
+.article-body:hover .insert-btn { display: block; }
+.img-placeholder:hover + .insert-btn { display: block; }
+
+/* ===== Candidate selected state ===== */
+.candidate-card.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-light);
+  transform: translateY(-2px);
+}
+
+/* ===== Image picker popup ===== */
+.picker-overlay {
+  display: none;
+  position: fixed; inset: 0; z-index: 500;
+  background: rgba(0,0,0,.35); backdrop-filter: blur(2px);
+  align-items: center; justify-content: center;
+}
+.picker-overlay.show { display: flex; }
+.picker-panel {
+  background: var(--card-bg); border-radius: var(--radius);
+  padding: 24px; max-width: 480px; width: 90%;
+  box-shadow: 0 8px 32px rgba(0,0,0,.15);
+}
+.picker-panel h3 { font-size: 16px; margin-bottom: 4px; }
+.picker-panel .subtitle { font-size: 12px; color: var(--text-secondary); margin-bottom: 16px; }
+.picker-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  gap: 10px; max-height: 300px; overflow-y: auto;
+}
+.picker-item {
+  border-radius: 8px; overflow: hidden;
+  border: 2px solid var(--border); cursor: pointer;
+  transition: all .15s;
+}
+.picker-item:hover { border-color: var(--accent); transform: scale(1.03); }
+.picker-item img { width:100%; display:block; aspect-ratio:16/9; object-fit:cover; }
+.picker-item-name { font-size: 10px; padding: 4px; text-align: center; color: var(--text-secondary); }
+.picker-cancel {
+  margin-top: 14px; width: 100%; padding: 9px;
+  border: 1px solid var(--border); border-radius: 20px;
+  background: transparent; cursor: pointer;
+  font-size: 13px; color: var(--text-secondary);
+  font-family: var(--font-body);
+}
+.picker-cancel:hover { border-color: var(--accent); color: var(--accent); }
 
 /* ===== Candidates (Right Panel) ===== */
 .candidates-header { margin-bottom: 14px; }
@@ -572,6 +603,7 @@ body {
         <textarea id="editTextarea" spellcheck="false"></textarea>
         <div class="edit-actions">
           <button class="console-btn save-btn" onclick="saveEdit()">💾 保存并预览</button>
+          <button class="console-btn secondary" onclick="openPickerForEdit()">🖼️ 插入图片</button>
           <button class="console-btn secondary" onclick="switchMode('preview')">取消</button>
         </div>
       </div>
@@ -611,6 +643,16 @@ body {
   </div>
 </div>
 
+<!-- Image Picker Popup -->
+<div class="picker-overlay" id="pickerOverlay" onclick="if(event.target===this)closePicker()">
+  <div class="picker-panel">
+    <h3>选择要插入的图片</h3>
+    <div class="subtitle" id="pickerSubtitle">已选中 0 张候选图</div>
+    <div class="picker-grid" id="pickerGrid"></div>
+    <button class="picker-cancel" onclick="closePicker()">取消</button>
+  </div>
+</div>
+
 <!-- Mobile Overlay -->
 <div class="mobile-overlay" id="mobileOverlay">
   <div class="phone-frame">
@@ -628,9 +670,10 @@ const state = {
   candidates: [],
   currentArticle: null,
   theme: 'light',
-  isGenerating: false,      // guard against double-click
-  editDirty: false,          // unsaved changes in edit mode
-  adoptedCandidates: {},     // track adopted candidates { name: true }
+  isGenerating: false,
+  editDirty: false,
+  selectedCandidates: {},    // { name: true } for click-to-select
+  pendingInsertIndex: null,  // block index for insert "+" click
 };
 
 /* ===== API ===== */
@@ -742,19 +785,27 @@ function processPlaceholders() {
     );
 
     if (imgInfo) {
-      // Clean image in preview mode — no card, no toolbar
-      const wrapper = document.createElement('div');
-      wrapper.className = 'image-card fade-in';
-      wrapper.innerHTML = `<img src="${imgInfo.url}" alt="${name}" loading="lazy">`;
-      el.replaceWith(wrapper);
+      const fig = document.createElement('figure');
+      fig.className = 'img-placeholder fade-in';
+      fig.dataset.name = name;
+      fig.innerHTML = `
+        <img src="${imgInfo.url}" alt="${name}" loading="lazy">
+        <figcaption>
+          <span class="tag">待确认位置</span>
+          <span>${name}</span>
+        </figcaption>`;
+      el.replaceWith(fig);
     } else {
       const missing = document.createElement('div');
       missing.className = 'img-missing';
       missing.dataset.name = name;
-      missing.innerHTML = `⚠️ 图片缺失：未找到「${name}」<br><small>请确认文件名，或切换到编辑模式修改 [图:${name}] 标记</small>`;
+      missing.innerHTML = `⚠️ 图片缺失：未找到「${name}」<br><small>请确认文件名，或编辑模式下修改 [图:${name}] 标记</small>`;
       el.replaceWith(missing);
     }
   }
+
+  // Add insert buttons
+  refreshInsertButtons();
 }
 
 /* ===== Right Panel: Candidates ===== */
@@ -773,36 +824,128 @@ function renderCandidates() {
   promptEl.textContent = `共 ${state.candidates.length} 张候选图 · 拖到左侧预览区排版`;
   regenBtn.style.display = 'block';
 
-  grid.innerHTML = state.candidates.map(c => `
-    <div class="candidate-card" draggable="true"
-         data-name="${c.name}" data-url="${c.url}">
+  grid.innerHTML = state.candidates.map(c => {
+    const sel = state.selectedCandidates[c.name] ? ' selected' : '';
+    return `
+    <div class="candidate-card${sel}" data-name="${c.name}" data-url="${c.url}"
+         onclick="toggleCandidateSelect(this, '${c.name}')">
       <img src="${c.url}" alt="${c.name}" loading="lazy" draggable="false">
       <div class="candidate-card-bar">
         <span>${c.name}</span>
-        <button class="adopt-btn" onclick="event.stopPropagation(); adoptCandidate(this, '${c.name}')">✓ 采用</button>
+        <span style="font-size:10px;color:var(--accent);">${sel ? '✓ 已选' : '点击选中'}</span>
       </div>
-    </div>
-  `).join('');
-
-  // Bind drag events via JS (more reliable than inline attributes)
-  grid.querySelectorAll('.candidate-card').forEach(card => {
-    card.addEventListener('dragstart', onCandidateDragStart);
-    card.addEventListener('dragend', onCandidateDragEnd);
-  });
+    </div>`;
+  }).join('');
 }
 
-function adoptCandidate(btn, name) {
-  btn.classList.toggle('adopted');
-  const card = btn.closest('.candidate-card');
-  if (card) card.classList.toggle('adopted');
-  // Track adopted state for drag prioritization
-  if (btn.classList.contains('adopted')) {
-    state.adoptedCandidates[name] = true;
+/* ===== Click-to-Select Candidates ===== */
+function toggleCandidateSelect(card, name) {
+  if (state.selectedCandidates[name]) {
+    delete state.selectedCandidates[name];
+    card.classList.remove('selected');
+    card.querySelector('.candidate-card-bar span:last-child').textContent = '点击选中';
   } else {
-    delete state.adoptedCandidates[name];
+    state.selectedCandidates[name] = true;
+    card.classList.add('selected');
+    card.querySelector('.candidate-card-bar span:last-child').textContent = '✓ 已选';
+  }
+  updatePickerCount();
+}
+
+function updatePickerCount() {
+  const count = Object.keys(state.selectedCandidates).length;
+  document.getElementById('pickerSubtitle').textContent =
+    count > 0 ? `已选中 ${count} 张候选图` : '请先在右侧面板点击选中候选图';
+}
+
+/* ===== Picker Popup ===== */
+let _pendingInsertIdx = null;
+
+function openPicker(afterIndex) {
+  const selNames = Object.keys(state.selectedCandidates);
+  if (selNames.length === 0) {
+    // If nothing selected, show all candidates
+    Object.keys(state.selectedCandidates).forEach(k => delete state.selectedCandidates[k]);
+  }
+  _pendingInsertIdx = afterIndex;
+
+  const grid = document.getElementById('pickerGrid');
+  const selNames2 = Object.keys(state.selectedCandidates);
+  const items = selNames2.length > 0
+    ? state.candidates.filter(c => selNames2.includes(c.name))
+    : state.candidates;
+
+  updatePickerCount();
+  grid.innerHTML = items.map(c => `
+    <div class="picker-item" onclick="insertImageAt('${c.name}')">
+      <img src="${c.url}" alt="${c.name}" loading="lazy">
+      <div class="picker-item-name">${c.name}</div>
+    </div>
+  `).join('') || '<div style="grid-column:1/-1;text-align:center;color:var(--text-secondary);font-size:13px;padding:20px;">没有可插入的图片<br><small>请先在右侧面板点击选中候选图</small></div>';
+
+  document.getElementById('pickerOverlay').classList.add('show');
+}
+
+function closePicker() {
+  document.getElementById('pickerOverlay').classList.remove('show');
+  _pendingInsertIdx = null;
+}
+
+async function insertImageAt(imageName) {
+  if (_pickerIsEditMode) {
+    _pickerIsEditMode = false;
+    insertImageToTextarea(imageName);
+    return;
+  }
+  closePicker();
+  if (!state.currentArticle) return;
+
+  const stem = state.currentArticle.replace(/\.md$/, '');
+  const idx = _pendingInsertIdx ?? -1;
+
+  try {
+    const res = await api('/api/writeback', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        article: stem,
+        op: 'insert',
+        imageName: imageName,
+        afterBlockIndex: idx,
+      }),
+    });
+    if (res.ok) {
+      await selectArticle(state.currentArticle);
+      // Refresh to show new insert buttons
+      setTimeout(refreshInsertButtons, 300);
+    } else {
+      alert('插入失败: ' + (res.message || '未知错误'));
+    }
+  } catch(e) {
+    alert('插入失败: ' + e.message);
   }
 }
 
+/* ===== Insert "+" buttons in article body ===== */
+function refreshInsertButtons() {
+  const body = document.getElementById('articleBody');
+  if (!body) return;
+
+  // Remove old buttons
+  body.querySelectorAll('.insert-btn').forEach(b => b.remove());
+
+  const children = [...body.children];
+  children.forEach((child, i) => {
+    const btn = document.createElement('div');
+    btn.className = 'insert-btn';
+    btn.textContent = '+';
+    btn.title = '在此处插入图片';
+    btn.onclick = (e) => { e.stopPropagation(); openPicker(i); };
+    child.after(btn);
+  });
+}
+
+/* ===== Rescan images ===== */
 async function rescanImages() {
   if (!state.currentArticle) return;
   const stem = state.currentArticle.replace(/\.md$/, '');
@@ -811,6 +954,7 @@ async function rescanImages() {
   selectArticle(state.currentArticle);
 }
 
+/* ===== Delete article ===== */
 async function deleteArticle() {
   if (!state.currentArticle) return;
   if (!confirm(`确定要删除「${state.currentArticle}」吗？\n\n删除前会自动保存快照，可在 snapshots 目录找回。`)) return;
@@ -835,128 +979,6 @@ async function deleteArticle() {
   } catch(e) {
     alert('删除失败: ' + e.message);
   }
-}
-
-/* ===== Drag from Right to Middle ===== */
-let dragImageName = null;
-let _dropLine = null;
-
-function onCandidateDragStart(e) {
-  dragImageName = this.dataset.name;
-  e.dataTransfer.effectAllowed = 'copy';
-  e.dataTransfer.setData('text/plain', dragImageName);
-  console.log('🖱️ dragstart:', dragImageName, 'from', this);
-  this.style.opacity = '0.5';
-}
-
-function onCandidateDragEnd(e) {
-  this.style.opacity = '1';
-  if (_dropLine) { _dropLine.remove(); _dropLine = null; }
-  console.log('🖱️ dragend');
-  dragImageName = null;
-}
-
-function _getOrCreateDropLine() {
-  if (!_dropLine || !document.body.contains(_dropLine)) {
-    _dropLine = document.createElement('div');
-    _dropLine.className = 'drop-line';
-    _dropLine.id = 'dropLine';
-  }
-  return _dropLine;
-}
-
-function setupDropZone() {
-  // Attach to panelCenter (never gets innerHTML replaced)
-  const zone = document.getElementById('panelCenter');
-  console.log('🖱️ drop zone set up on:', zone);
-
-  zone.addEventListener('dragover', (e) => {
-    e.preventDefault();
-    e.dataTransfer.dropEffect = 'copy';
-
-    const body = document.getElementById('articleBody');
-    if (!body) return;
-
-    const children = [...body.children].filter(el => el.id !== 'dropLine');
-    if (children.length === 0) return;
-
-    // Find which element the cursor is after
-    let after = null;
-    for (const el of children) {
-      const r = el.getBoundingClientRect();
-      if (e.clientY > r.top + r.height / 2) after = el;
-    }
-
-    const line = _getOrCreateDropLine();
-    if (after) {
-      after.after(line);
-    } else {
-      body.prepend(line);
-    }
-  });
-
-  zone.addEventListener('dragleave', (e) => {
-    // Only remove if truly leaving the panelCenter
-    if (!zone.contains(e.relatedTarget)) {
-      if (_dropLine) { _dropLine.remove(); _dropLine = null; }
-    }
-  });
-
-  zone.addEventListener('drop', async (e) => {
-    e.preventDefault();
-    console.log('🖱️ drop! dragImageName:', dragImageName, 'currentArticle:', state.currentArticle);
-
-    if (!dragImageName || !state.currentArticle) {
-      console.log('🖱️ drop aborted: no dragImage or article');
-      if (_dropLine) { _dropLine.remove(); _dropLine = null; }
-      return;
-    }
-
-    const body = document.getElementById('articleBody');
-    if (!body) {
-      console.log('🖱️ drop aborted: no articleBody');
-      if (_dropLine) { _dropLine.remove(); _dropLine = null; }
-      return;
-    }
-
-    // Calculate position BEFORE removing the line
-    const line = _dropLine;
-    const blocks = [...body.children].filter(el => el.id !== 'dropLine');
-    const afterIndex = blocks.indexOf(line?.previousElementSibling ?? null);
-    console.log('🖱️ drop afterIndex:', afterIndex, 'blocks:', blocks.length);
-
-    // Clean up
-    if (line) { line.remove(); _dropLine = null; }
-
-    const articleStem = state.currentArticle.replace(/\.md$/, '');
-    console.log('🖱️ calling writeback:', { article: articleStem, op: 'insert', imageName: dragImageName, afterBlockIndex: afterIndex });
-
-    try {
-      const res = await api('/api/writeback', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({
-          article: articleStem,
-          op: 'insert',
-          imageName: dragImageName,
-          afterBlockIndex: afterIndex,
-        }),
-      });
-      console.log('🖱️ writeback res:', res);
-
-      if (res.ok) {
-        await selectArticle(state.currentArticle);
-      } else {
-        alert('插入失败: ' + (res.message || '未知错误'));
-      }
-    } catch(err) {
-      console.error('🖱️ writeback error:', err);
-      alert('插入失败: ' + err.message);
-    }
-    dragImageName = null;
-  });
-
-  console.log('🖱️ drop zone ready');
 }
 
 /* ===== Generate Text ===== */
@@ -1200,35 +1222,27 @@ document.getElementById('textTopic').addEventListener('keydown', e => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); generateText(); }
 });
 
-/* ===== Edit Mode: drag image into textarea ===== */
-function setupEditDropZone() {
+/* ===== Edit Mode: insert [图:xxx] into textarea ===== */
+let _pickerIsEditMode = false;
+
+function openPickerForEdit() {
+  _pickerIsEditMode = true;
+  openPicker(-1);
+}
+
+function insertImageToTextarea(imageName) {
+  closePicker();
   const ta = document.getElementById('editTextarea');
   if (!ta) return;
 
-  ta.addEventListener('dragover', (e) => {
-    e.preventDefault();
-    e.dataTransfer.dropEffect = 'copy';
-  });
-
-  ta.addEventListener('drop', (e) => {
-    e.preventDefault();
-    if (!dragImageName) return;
-
-    // Insert [图:xxx] at cursor position
-    const marker = `[图:${dragImageName}]`;
-    const start = ta.selectionStart;
-    const end = ta.selectionEnd;
-    const text = ta.value;
-    ta.value = text.substring(0, start) + marker + text.substring(end);
-    // Move cursor after the inserted marker
-    ta.selectionStart = ta.selectionEnd = start + marker.length;
-    ta.focus();
-
-    // Mark dirty and auto-save
-    state.editDirty = true;
-    saveEdit();
-    dragImageName = null;
-  });
+  const marker = `\n\n[图:${imageName}]`;
+  const start = ta.selectionStart;
+  const end = ta.selectionEnd;
+  const text = ta.value;
+  ta.value = text.substring(0, start) + marker + text.substring(end);
+  ta.selectionStart = ta.selectionEnd = start + marker.length;
+  ta.focus();
+  state.editDirty = true;
 }
 
 /* ===== Edit / Preview Mode ===== */
@@ -1374,74 +1388,123 @@ async function moveImageDown(name) {
 }
 
 /* ===== Export ===== */
+function getArticleHTML() {
+  const body = document.getElementById('articleBody');
+  if (!body) return '';
+  // Replace placeholder figures with clean images
+  const clone = body.cloneNode(true);
+  clone.querySelectorAll('.img-placeholder').forEach(fig => {
+    const img = fig.querySelector('img');
+    const name = fig.dataset.name || '';
+    if (img) {
+      const div = document.createElement('div');
+      div.style.cssText = 'text-align:center;margin:24px 0;';
+      div.innerHTML = `<img src="${img.src}" alt="${name}" style="max-width:100%;border-radius:8px;">`;
+      fig.replaceWith(div);
+    }
+  });
+  clone.querySelectorAll('.img-missing').forEach(el => el.remove());
+  clone.querySelectorAll('.insert-btn').forEach(el => el.remove());
+  return clone.innerHTML;
+}
+
 function exportPDF() {
-  // Use browser print → save as PDF
-  window.print();
+  const html = getArticleHTML();
+  if (!html) return;
+
+  const title = (state.currentArticle || 'article').replace(/\.md$/, '');
+  const w = window.open('', '_blank', 'width=900,height=700');
+  w.document.write(`
+    <!doctype html><html><head><meta charset="utf-8"><title>${title}</title>
+    <style>
+      body { max-width:720px; margin:40px auto; padding:0 20px;
+        font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+        font-size: 15px; line-height: 1.9; color: #2d2d38; background: #fff; }
+      h1 { font-size: 26px; text-align: center; margin-bottom: 32px; }
+      h2 { font-size: 20px; margin: 32px 0 16px; border-bottom: 1px solid #eee; padding-bottom: 8px; }
+      img { max-width:100%; border-radius:8px; }
+      @media print { body { margin: 0; padding: 0; } }
+    </style></head><body>
+    <h1>${title}</h1>
+    ${html}
+    <script>
+      var imgs = document.querySelectorAll('img');
+      var loaded = 0;
+      imgs.forEach(function(img) {
+        if (img.complete) { loaded++; return; }
+        img.onload = function() { loaded++; if (loaded >= imgs.length) window.print(); };
+        img.onerror = function() { loaded++; if (loaded >= imgs.length) window.print(); };
+      });
+      if (loaded >= imgs.length) setTimeout(function() { window.print(); }, 500);
+    <\/script>
+    </body></html>
+  `);
+  w.document.close();
 }
 
 async function exportPNG() {
-  const body = document.getElementById('articleBody');
-  if (!body) return;
+  const html = getArticleHTML();
+  if (!html) return;
 
   const btn = document.querySelector('.export-btn[onclick="exportPNG()"]');
   const origText = btn.textContent;
   btn.textContent = '⏳ 生成中...';
   btn.disabled = true;
 
+  const title = (state.currentArticle || 'article').replace(/\.md$/, '');
+  const w = window.open('', '_blank', 'width=900,height=700');
+  w.document.write(`
+    <!doctype html><html><head><meta charset="utf-8"><title>${title}</title>
+    <style>
+      body { max-width:720px; margin:40px auto; padding:0 20px;
+        font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+        font-size: 15px; line-height: 1.9; color: #2d2d38; background: #fff; }
+      h1 { font-size: 26px; text-align: center; margin-bottom: 32px; }
+      h2 { font-size: 20px; margin: 32px 0 16px; border-bottom: 1px solid #eee; padding-bottom: 8px; }
+      img { max-width:100%; border-radius:8px; }
+    </style></head><body>
+    <h1>${title}</h1>
+    ${html}
+    </body></html>
+  `);
+  w.document.close();
+
+  // Wait for images in the new window
+  await new Promise(r => setTimeout(r, 800));
+  const imgs = w.document.querySelectorAll('img');
+  await Promise.all([...imgs].map(img => {
+    if (img.complete) return Promise.resolve();
+    return new Promise(r => { img.onload = r; img.onerror = r; });
+  }));
+  await new Promise(r => setTimeout(r, 300));
+
   try {
-    // Clone the article body into a visible overlay for proper rendering
-    const clone = body.cloneNode(true);
-    const overlay = document.createElement('div');
-    overlay.style.cssText = `
-      position:fixed; left:0; top:0; width:800px; max-height:100vh;
-      overflow-y:auto; padding:40px; background:#ffffff;
-      z-index:9999; font-family:var(--font-body); color:#2d2d38;
-      line-height:1.8; font-size:15px;
-    `;
-    overlay.innerHTML = `<div style="max-width:720px;margin:0 auto;">${clone.innerHTML}</div>`;
-    document.body.appendChild(overlay);
-
-    // Wait for all images to load
-    const imgs = overlay.querySelectorAll('img');
-    await Promise.all([...imgs].map(img => {
-      if (img.complete) return Promise.resolve();
-      return new Promise(r => { img.onload = r; img.onerror = r; });
-    }));
-    // Extra wait for layout
-    await new Promise(r => setTimeout(r, 300));
-
-    const canvas = await html2canvas(overlay, {
+    const canvas = await html2canvas(w.document.body, {
       backgroundColor: '#ffffff',
       scale: 2,
       useCORS: true,
       allowTaint: true,
       logging: false,
     });
-
-    overlay.remove();
-
     canvas.toBlob(blob => {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      const articleName = state.currentArticle?.replace(/\.md$/, '') || 'article';
-      a.download = `${articleName}.png`;
+      a.download = `${title}.png`;
       a.href = url;
       a.click();
       URL.revokeObjectURL(url);
     }, 'image/png');
   } catch(e) {
-    console.error('PNG export failed:', e);
     alert('导出失败: ' + e.message);
-  } finally {
-    btn.textContent = origText;
-    btn.disabled = false;
   }
+
+  w.close();
+  btn.textContent = origText;
+  btn.disabled = false;
 }
 
 /* ===== Start ===== */
 setupResizers();
-setupDropZone();
-setupEditDropZone();
 init();
 </script>
 </body>
