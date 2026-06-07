@@ -370,9 +370,407 @@ def _generate_worker(job_id: str, topic: str, style: str):
     finally:
         _jobs[job_id]["done"] = True
 
-# ─────────────────────────────────────────
-# API: 启动生成任务
-# ─────────────────────────────────────────
+# ═══════════════════════════════════════════
+# v2.0: 生文案
+# ═══════════════════════════════════════════
+
+def _generate_text_worker(job_id: str, topic: str, style: str, requirements: str = ""):
+    """后台线程：调 DeepSeek API 生文案"""
+    _emit(job_id, type="step", step="text", status="running",
+          message="✏️ 正在生成文案...")
+
+    try:
+        user_content = f"主题：{topic}"
+        if requirements:
+            user_content += f"\n要求：{requirements}"
+        if style:
+            user_content += f"\n风格：{style}"
+
+        payload = {
+            "model": DEEPSEEK_MODEL,
+            "messages": [
+                {"role": "system", "content": TEXT_SYSTEM_PROMPT},
+                {"role": "user", "content": user_content},
+            ],
+            "stream": False,
+            "temperature": 0.8,
+            "max_tokens": 4096,
+        }
+
+        resp = requests.post(
+            DEEPSEEK_API_URL,
+            headers={
+                "Authorization": f"Bearer {DEEPSEEK_API_KEY}",
+                "Content-Type": "application/json",
+            },
+            json=payload,
+            timeout=120,
+        )
+
+        if resp.status_code != 200:
+            _emit(job_id, type="error",
+                  message=f"DeepSeek API 返回 {resp.status_code}: {resp.text[:200]}")
+            return
+
+        data = resp.json()
+        article_md = data["choices"][0]["message"]["content"].strip()
+
+        # 保存草稿
+        slug = make_slug(topic[:40])
+        filename = f"{slug}.md"
+        filepath = ARTICLES / filename
+
+        # 快照（如果已有同名文件）
+        if filepath.exists():
+            snap_dir = BASE_DIR / "snapshots"
+            snap_dir.mkdir(exist_ok=True)
+            stamp = int(time.time() * 1000)
+            snap_path = snap_dir / f"{slug}.{stamp}.snapshot.md"
+            snap_path.write_text(filepath.read_text(encoding="utf-8"), encoding="utf-8")
+
+        filepath.write_text(article_md, encoding="utf-8")
+
+        _jobs[job_id]["filename"] = filename
+        _jobs[job_id]["article_slug"] = slug
+        _emit(job_id, type="step", step="text", status="done",
+              message=f"✅ 文案生成完成（约 {len(article_md)} 字）")
+        _emit(job_id, type="done", filename=filename, slug=slug)
+
+    except Exception as e:
+        _emit(job_id, type="error", message=f"文案生成失败: {e}")
+
+
+@app.route("/api/generate-text", methods=["POST"])
+def api_generate_text():
+    data = request.get_json(force=True, silent=True) or {}
+    topic = data.get("topic", "").strip()
+    style = data.get("style", "").strip()
+    requirements = data.get("requirements", "").strip()
+
+    if not topic:
+        return jsonify({"ok": False, "message": "请输入文章主题"}), 400
+    if not DEEPSEEK_API_KEY:
+        return jsonify({"ok": False, "message": "未配置 DEEPSEEK_API_KEY，请在 .env 中设置"}), 500
+
+    job_id = str(uuid.uuid4())[:8]
+    _jobs[job_id] = {"events": [], "done": False, "filename": None}
+
+    threading.Thread(
+        target=_generate_text_worker,
+        args=(job_id, topic, style, requirements),
+        daemon=True,
+    ).start()
+    return jsonify({"ok": True, "job_id": job_id})
+
+
+# ═══════════════════════════════════════════
+# v2.0: 生图
+# ═══════════════════════════════════════════
+
+def _generate_images_worker(job_id: str, article_slug: str, position: str, count: int = 3):
+    """后台线程：编排 driver.mjs 生配图"""
+    _emit(job_id, type="step", step="images", status="running",
+          message="🖼️ 正在分析文章锚点...")
+
+    try:
+        article_path = None
+        for f in ARTICLES.glob("*.md"):
+            if f.stem == article_slug or make_slug(f.stem) == article_slug:
+                article_path = f
+                break
+        # fallback: exact match on filename
+        if not article_path:
+            cand = ARTICLES / f"{article_slug}.md"
+            if cand.exists():
+                article_path = cand
+
+        if not article_path or not article_path.exists():
+            _emit(job_id, type="error", message=f"文章文件未找到: {article_slug}")
+            return
+
+        out_dir = BASE_DIR / "candidates" / article_path.stem
+        out_dir.mkdir(parents=True, exist_ok=True)
+
+        # Step 1: 定锚点
+        anchors_result = subprocess.run(
+            ["node", str(DRIVER_MJS), "anchors", "--article", str(article_path)],
+            capture_output=True, text=True, timeout=30,
+        )
+        if anchors_result.returncode != 0:
+            _emit(job_id, type="error",
+                  message=f"锚点分析失败: {anchors_result.stderr[:200]}")
+            return
+
+        anchors_data = json.loads(anchors_result.stdout)
+        anchor_items = anchors_data.get("anchors", [])
+
+        if not anchor_items:
+            _emit(job_id, type="error", message="未能分析出文章锚点")
+            return
+
+        _emit(job_id, type="step", step="images", status="running",
+              message=f"🎨 为 {len(anchor_items)} 个锚点生成插画 prompt...")
+
+        # Step 2: 用 DeepSeek 为每个锚点写插画 prompt
+        anchor_texts = "\n\n".join(
+            f"锚点{i+1}（{a['zone']}，文章第{a['paragraphIndex']}段）:\n{a['anchorText']}"
+            for i, a in enumerate(anchor_items)
+        )
+
+        prompt_payload = {
+            "model": DEEPSEEK_MODEL,
+            "messages": [
+                {"role": "system", "content": (
+                    "你是专业插画描述师。根据文章段落内容，为每个锚点写一段生动的插画英文 prompt（20-40词）。"
+                    "描述画面场景、风格、色调，不要包含文字/水印要求。"
+                    "输出纯 JSON 数组，格式：[{\"name\":\"front\",\"prompt\":\"...\"}]，name 为 front/middle/end。"
+                )},
+                {"role": "user", "content": f"文章主题：{article_slug}\n\n各锚点段落:\n{anchor_texts}"},
+            ],
+            "stream": False,
+            "temperature": 0.9,
+            "max_tokens": 1024,
+        }
+
+        prompt_resp = requests.post(
+            DEEPSEEK_API_URL,
+            headers={
+                "Authorization": f"Bearer {DEEPSEEK_API_KEY}",
+                "Content-Type": "application/json",
+            },
+            json=prompt_payload,
+            timeout=60,
+        )
+
+        if prompt_resp.status_code != 200:
+            _emit(job_id, type="error",
+                  message=f"生成插画 prompt 失败: {prompt_resp.status_code}")
+            return
+
+        prompt_text = prompt_resp.json()["choices"][0]["message"]["content"].strip()
+        # 提取 JSON（可能包在 ``` 里）
+        if "```" in prompt_text:
+            parts = prompt_text.split("```")
+            prompt_text = parts[1] if len(parts) > 1 else prompt_text
+            if prompt_text.startswith("json"):
+                prompt_text = prompt_text[4:]
+            prompt_text = prompt_text.strip()
+
+        items = json.loads(prompt_text)
+        if isinstance(items, dict) and "items" in items:
+            items = items["items"]
+
+        # Step 3: 组装 spec.json
+        import tempfile
+        spec = {
+            "model": "gemini-3-pro-image-preview",
+            "size": "16:9",
+            "resolution": "2K",
+            "items": items,
+        }
+        tmp_spec = Path(tempfile.mktemp(suffix=".json"))
+        tmp_spec.write_text(json.dumps(spec, ensure_ascii=False))
+
+        _emit(job_id, type="step", step="images", status="running",
+              message="🖼️ AI 配图生成中（约 60 秒）...")
+
+        # Step 4: 调 driver.mjs generate
+        env_path = BASE_DIR / ".env"
+        gen_result = subprocess.run(
+            [
+                "node", str(DRIVER_MJS), "generate",
+                "--spec", str(tmp_spec),
+                "--out", str(out_dir),
+                "--env", str(env_path),
+            ],
+            capture_output=True, text=True, timeout=360,
+        )
+        tmp_spec.unlink(missing_ok=True)
+
+        if gen_result.returncode in (0, 2):
+            manifest_data = json.loads(gen_result.stdout)
+            manifest = manifest_data.get("manifest", [])
+            completed = [m for m in manifest if m["status"] == "completed"]
+            failed = [m for m in manifest if m["status"] != "completed"]
+
+            _emit(job_id, type="step", step="images", status="done",
+                  message=f"✅ 配图生成完成：{len(completed)} 张成功"
+                          + (f"，{len(failed)} 张失败" if failed else ""))
+            _emit(job_id, type="done", slug=article_slug,
+                  candidates=len(completed))
+        else:
+            _emit(job_id, type="step", step="images", status="error",
+                  message=f"⚠️ 配图生成失败: {gen_result.stderr[:200]}")
+
+    except Exception as e:
+        _emit(job_id, type="error", message=f"配图生成失败: {e}")
+
+
+@app.route("/api/generate-images", methods=["POST"])
+def api_generate_images():
+    data = request.get_json(force=True, silent=True) or {}
+    article_slug = data.get("article", "").strip()
+    position = data.get("position", "all")
+    count = data.get("count", 3)
+
+    if not article_slug:
+        return jsonify({"ok": False, "message": "请指定文章"}), 400
+
+    job_id = str(uuid.uuid4())[:8]
+    _jobs[job_id] = {"events": [], "done": False}
+
+    threading.Thread(
+        target=_generate_images_worker,
+        args=(job_id, article_slug, position, count),
+        daemon=True,
+    ).start()
+    return jsonify({"ok": True, "job_id": job_id})
+
+
+# ═══════════════════════════════════════════
+# v2.0: 统一 SSE 进度
+# ═══════════════════════════════════════════
+
+@app.route("/api/progress")
+def api_progress():
+    job_id = request.args.get("job_id", "")
+    if not job_id:
+        return jsonify({"error": "missing job_id"}), 400
+
+    def event_stream():
+        sent = 0
+        while True:
+            job = _jobs.get(job_id)
+            if not job:
+                yield f"data: {json.dumps({'type':'error','message':'任务不存在'})}\n\n"
+                return
+            events = job["events"]
+            while sent < len(events):
+                yield f"data: {json.dumps(events[sent], ensure_ascii=False)}\n\n"
+                sent += 1
+            if job["done"]:
+                return
+            time.sleep(0.3)
+
+    return Response(
+        event_stream(),
+        mimetype="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+# ═══════════════════════════════════════════
+# v2.0: 候选图列表
+# ═══════════════════════════════════════════
+
+@app.route("/api/candidates")
+def api_candidates():
+    article = request.args.get("article", "")
+    candidates_dir = BASE_DIR / "candidates"
+
+    if article:
+        # try exact match first
+        article_dir = candidates_dir / article
+        if article_dir.exists():
+            candidates_dir = article_dir
+        else:
+            # try slug
+            for d in candidates_dir.iterdir():
+                if d.is_dir() and d.name == article:
+                    candidates_dir = d
+                    break
+
+    if not candidates_dir.exists():
+        return jsonify([])
+
+    result = []
+    for f in sorted(candidates_dir.glob("*.png")):
+        rel = f.relative_to(BASE_DIR)
+        result.append({
+            "filename": f.name,
+            "name": f.stem,
+            "url": "/" + str(rel).replace("\\", "/"),
+        })
+    return jsonify(result)
+
+
+@app.route("/candidates/<path:rel_path>")
+def serve_candidate(rel_path):
+    full = BASE_DIR / "candidates" / rel_path
+    if not full.exists():
+        abort(404)
+    return send_from_directory(full.parent, full.name)
+
+
+# ═══════════════════════════════════════════
+# v2.0: 拖拽写回
+# ═══════════════════════════════════════════
+
+@app.route("/api/writeback", methods=["POST"])
+def api_writeback():
+    data = request.get_json(force=True, silent=True) or {}
+    article = data.get("article", "").strip()
+    op = data.get("op", "insert")
+    image_name = data.get("imageName", "").strip()
+    after_index = data.get("afterBlockIndex", 0)
+
+    if not article or not image_name:
+        return jsonify({"ok": False, "message": "缺少参数"}), 400
+
+    # 定位文章文件
+    article_path = None
+    for f in ARTICLES.glob("*.md"):
+        if f.stem == article or f.name == article:
+            article_path = f
+            break
+    if not article_path:
+        return jsonify({"ok": False, "message": "文章未找到"}), 404
+
+    original = article_path.read_text(encoding="utf-8")
+
+    # 快照
+    snap_dir = BASE_DIR / "snapshots"
+    snap_dir.mkdir(exist_ok=True)
+    stamp = int(time.time() * 1000)
+    snap_path = snap_dir / f"{article_path.stem}.{stamp}.snapshot.md"
+    snap_path.write_text(original, encoding="utf-8")
+
+    # 按空行切块
+    blocks = [b.strip() for b in original.split("\n\n") if b.strip()]
+    marker = f"[图:{image_name}]"
+
+    if op == "insert":
+        at = max(0, min(after_index + 1, len(blocks)))
+        blocks.insert(at, marker)
+    elif op == "move":
+        blocks = [b for b in blocks if b != marker]
+        at = max(0, min(after_index + 1, len(blocks)))
+        blocks.insert(at, marker)
+    elif op == "remove":
+        blocks = [b for b in blocks if b != marker]
+
+    new_text = "\n\n".join(blocks)
+    article_path.write_text(new_text, encoding="utf-8")
+
+    # 把候选图复制到 images/
+    candidates_dir = BASE_DIR / "candidates" / article_path.stem
+    images_dir = get_article_image_dir(article_path.stem)
+    images_dir.mkdir(parents=True, exist_ok=True)
+
+    if candidates_dir.exists():
+        for cand_file in candidates_dir.glob(f"{image_name}*.png"):
+            dest = images_dir / cand_file.name
+            if not dest.exists():
+                shutil.copy2(cand_file, dest)
+
+    return jsonify({"ok": True, "snapshot": snap_path.name})
+
+
+# ═══════════════════════════════════════════
+# v1.0 旧路由（保留兼容）
+# ═══════════════════════════════════════════
+
+# ⚠️ DEPRECATED: 使用 POST /api/generate-text + POST /api/generate-images 替代
 @app.route("/api/generate-article", methods=["POST"])
 def api_generate_article():
     data = request.get_json(force=True, silent=True) or {}
@@ -388,9 +786,7 @@ def api_generate_article():
     threading.Thread(target=_generate_worker, args=(job_id, topic, style), daemon=True).start()
     return jsonify({"ok": True, "job_id": job_id})
 
-# ─────────────────────────────────────────
-# API: SSE 进度流
-# ─────────────────────────────────────────
+# ⚠️ DEPRECATED: 使用 GET /api/progress?job_id=x 替代
 @app.route("/api/generate-progress/<job_id>")
 def api_generate_progress(job_id):
     def event_stream():
@@ -411,7 +807,7 @@ def api_generate_progress(job_id):
     return Response(
         event_stream(),
         mimetype="text/event-stream",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
 
 # ─────────────────────────────────────────
