@@ -836,8 +836,20 @@ def api_writeback():
         at = max(0, min(after_index + 1, len(blocks)))
         blocks.insert(at, marker)
     elif op == "move":
+        # Find current position of the marker
+        try:
+            cur_idx = blocks.index(marker)
+        except ValueError:
+            cur_idx = -1
         blocks = [b for b in blocks if b != marker]
-        at = max(0, min(after_index + 1, len(blocks)))
+        if after_index == -2 and cur_idx > 0:
+            # Move up one position
+            at = cur_idx - 1
+        elif after_index == -3 and cur_idx >= 0 and cur_idx < len(blocks):
+            # Move down one position
+            at = cur_idx + 1
+        else:
+            at = max(0, min(after_index + 1, len(blocks)))
         blocks.insert(at, marker)
     elif op == "remove":
         blocks = [b for b in blocks if b != marker]

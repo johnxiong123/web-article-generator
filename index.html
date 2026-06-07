@@ -224,35 +224,53 @@ body {
 .article-body th { background:var(--bg); font-weight:600; }
 .article-body a { color:var(--accent); }
 
-/* ===== Placeholder highlight ===== */
-.img-placeholder {
-  margin: 16px 0; padding: 8px;
-  border: 2px dashed #f0b400;
-  background: #fffbe6;
+/* ===== Image in article (preview mode) ===== */
+.image-card {
+  margin: 24px 0;
   border-radius: var(--radius);
-  text-align: center;
+  overflow: hidden;
+  background: var(--card-bg);
+  box-shadow: var(--shadow);
+  border: 1px solid var(--border);
+  transition: box-shadow .2s;
   position: relative;
 }
-[data-theme="dark"] .img-placeholder {
-  background: rgba(240,180,0,.1);
-  border-color: rgba(240,180,0,.5);
+.image-card:hover { box-shadow: 0 4px 16px rgba(0,0,0,.1); }
+.image-card img { width:100%; display:block; }
+.image-card-bar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 14px; font-size: 12px; color: var(--text-secondary);
+  background: var(--bg);
+  opacity: 0; transition: opacity .15s;
 }
-[data-theme="dark"] .img-placeholder figcaption { color: #f0b400; }
-.img-placeholder img { max-width:100%; border-radius:6px; }
-.img-placeholder figcaption {
-  color: #b8860b; font-size: 13px; margin-top: 6px;
-  display: flex; align-items: center; justify-content: center; gap: 6px;
+.image-card:hover .image-card-bar { opacity: 1; }
+.image-card-bar .img-label { display: flex; align-items: center; gap: 6px; }
+.image-card-bar .img-label .dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--accent);
 }
-.img-placeholder figcaption .tag {
-  background: #f0b400; color: #fff; font-size: 11px;
-  padding: 2px 8px; border-radius: 4px; font-weight: 600;
+.img-action-btn {
+  border: 1px solid var(--border); background: var(--card-bg);
+  padding: 3px 9px; border-radius: 12px; cursor: pointer;
+  font-size: 11px; color: var(--text-secondary); transition: all .15s;
+  font-family: var(--font-body);
 }
+.img-action-btn:hover { border-color: var(--accent); color: var(--accent); }
+.img-action-btn.danger:hover { border-color: #e74c3c; color: #e74c3c; }
+
+/* Missing image warning (keep red alert) */
 .img-missing {
   margin: 16px 0; padding: 14px;
   border: 2px dashed #e74c3c;
   background: #fdecea; color: #c0392b;
   border-radius: var(--radius);
   text-align: center; font-size: 14px;
+  position: relative;
+}
+[data-theme="dark"] .img-missing {
+  background: rgba(231,76,60,.1);
+  border-color: rgba(231,76,60,.5);
+  color: #e74c3c;
 }
 
 /* Drop zone indicator */
@@ -706,30 +724,38 @@ function processPlaceholders() {
   }
 
   for (const { el, name } of toReplace) {
-    const fig = document.createElement('figure');
-    fig.className = 'img-placeholder';
-    fig.dataset.name = name;
-
     const imgInfo = state.images.find(i =>
       i.filename && i.filename.replace(/\.[^.]+$/, '') === name
     );
 
     if (imgInfo) {
-      fig.innerHTML = `
-        <img src="${imgInfo.url}" alt="${name}" loading="lazy">
-        <button class="img-delete-btn" onclick="removePlaceholder('${name}')" title="从文章中删除此图">✕</button>
-        <figcaption>
-          <span class="tag">待确认位置</span>
-          <span>${name}</span>
-        </figcaption>`;
+      const card = document.createElement('div');
+      card.className = 'image-card fade-in';
+      card.dataset.name = name;
+      const imgIdx = imgInfo.index || 0;
+      card.innerHTML = `
+        <img src="${imgInfo.url}" alt="${name}" loading="lazy" onclick="window.open('${imgInfo.url}','_blank')">
+        <div class="image-card-bar">
+          <div class="img-label">
+            <span class="dot"></span>
+            <span>${name}</span>
+          </div>
+          <div class="image-card-actions">
+            <button class="img-action-btn" onclick="moveImageUp('${name}')">↑ 上移</button>
+            <button class="img-action-btn" onclick="moveImageDown('${name}')">↓ 下移</button>
+            <button class="img-action-btn danger" onclick="removePlaceholder('${name}')">✕ 删除</button>
+          </div>
+        </div>`;
+      el.replaceWith(card);
     } else {
-      fig.className = 'img-missing';
-      fig.innerHTML = `⚠️ 图片缺失：未找到「${name}」<br><small>请确认文件名或重新生成</small>
-        <button class="img-delete-btn" onclick="removePlaceholder('${name}')" title="从文章中删除此占位">✕</button>
-        <br><button class="rescan-btn" onclick="rescanImages()">🔍 重新扫描图片</button>`;
+      const missing = document.createElement('div');
+      missing.className = 'img-missing';
+      missing.dataset.name = name;
+      missing.innerHTML = `⚠️ 图片缺失：未找到「${name}」<br><small>请确认文件名或重新生成</small>
+        <button class="img-action-btn danger" onclick="removePlaceholder('${name}')" style="margin-top:6px;">✕ 从文章中删除</button>
+        <button class="img-action-btn" onclick="rescanImages()" style="margin-top:6px;margin-left:4px;">🔍 重新扫描</button>`;
+      el.replaceWith(missing);
     }
-
-    el.replaceWith(fig);
   }
 }
 
@@ -1280,6 +1306,42 @@ async function removePlaceholder(name) {
   } catch(e) {
     alert('删除失败: ' + e.message);
   }
+}
+
+async function moveImageUp(name) {
+  if (!state.currentArticle) return;
+  const stem = state.currentArticle.replace(/\.md$/, '');
+  try {
+    const res = await api('/api/writeback', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        article: stem,
+        op: 'move',
+        imageName: name,
+        afterBlockIndex: -2,  // signal for "one position up"
+      }),
+    });
+    if (res.ok) selectArticle(state.currentArticle);
+  } catch(e) { alert('移动失败: ' + e.message); }
+}
+
+async function moveImageDown(name) {
+  if (!state.currentArticle) return;
+  const stem = state.currentArticle.replace(/\.md$/, '');
+  try {
+    const res = await api('/api/writeback', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        article: stem,
+        op: 'move',
+        imageName: name,
+        afterBlockIndex: -3,  // signal for "one position down"
+      }),
+    });
+    if (res.ok) selectArticle(state.currentArticle);
+  } catch(e) { alert('移动失败: ' + e.message); }
 }
 
 /* ===== Export ===== */
