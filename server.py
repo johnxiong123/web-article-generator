@@ -70,6 +70,25 @@ TEXT_SYSTEM_PROMPT = (
     "文章正文里不要插入图片 Markdown 语法。"
 )
 
+# ── job 清理 ──
+def _cleanup_old_jobs():
+    """清理超过 10 分钟未活动的 job"""
+    now = time.time()
+    stale = [jid for jid, j in list(_jobs.items())
+             if j.get("done") and now - j.get("_updated", 0) > 600]
+    for jid in stale:
+        del _jobs[jid]
+
+def _touch_job(job_id):
+    if job_id in _jobs:
+        _jobs[job_id]["_updated"] = time.time()
+
+def _cleanup_snapshots(snap_dir, keep=20):
+    """只保留最近 N 个快照"""
+    snaps = sorted(snap_dir.glob("*.snapshot.md"), key=lambda p: p.stat().st_mtime, reverse=True)
+    for old in snaps[keep:]:
+        old.unlink(missing_ok=True)
+
 # ─────────────────────────────────────────
 # 工具函数
 # ─────────────────────────────────────────
@@ -380,9 +399,10 @@ def _generate_worker(job_id: str, topic: str, style: str):
 # ═══════════════════════════════════════════
 
 def _generate_text_worker(job_id: str, topic: str, style: str, requirements: str = ""):
-    """后台线程：调 DeepSeek API 生文案"""
+    """后台线程：调 DeepSeek API 生文案（含重试 + 响应校验）"""
     _emit(job_id, type="step", step="text", status="running",
           message="✏️ 正在生成文案...")
+    _touch_job(job_id)
 
     try:
         user_content = f"主题：{topic}"
@@ -402,23 +422,61 @@ def _generate_text_worker(job_id: str, topic: str, style: str, requirements: str
             "max_tokens": 4096,
         }
 
-        resp = requests.post(
-            DEEPSEEK_API_URL,
-            headers={
-                "Authorization": f"Bearer {DEEPSEEK_API_KEY}",
-                "Content-Type": "application/json",
-            },
-            json=payload,
-            timeout=120,
-        )
+        article_md = ""
+        max_retries = 2
+        for attempt in range(max_retries + 1):
+            if attempt > 0:
+                _emit(job_id, type="step", step="text", status="running",
+                      message=f"✏️ 重试第 {attempt} 次...")
+            try:
+                resp = requests.post(
+                    DEEPSEEK_API_URL,
+                    headers={
+                        "Authorization": f"Bearer {DEEPSEEK_API_KEY}",
+                        "Content-Type": "application/json",
+                    },
+                    json=payload,
+                    timeout=120,
+                )
 
-        if resp.status_code != 200:
-            _emit(job_id, type="error",
-                  message=f"DeepSeek API 返回 {resp.status_code}: {resp.text[:200]}")
+                if resp.status_code == 429:
+                    if attempt < max_retries:
+                        time.sleep(3)
+                        continue
+                    _emit(job_id, type="error", message="DeepSeek API 限流，请稍后重试")
+                    return
+
+                if resp.status_code != 200:
+                    _emit(job_id, type="error",
+                          message=f"DeepSeek API 返回 {resp.status_code}: {resp.text[:200]}")
+                    return
+
+                data = resp.json()
+                choices = data.get("choices")
+                if not choices or not isinstance(choices, list) or len(choices) == 0:
+                    _emit(job_id, type="error", message="DeepSeek 返回了空内容，请重试")
+                    return
+
+                msg = choices[0].get("message", {})
+                article_md = (msg.get("content") or "").strip()
+
+                if not article_md:
+                    if attempt < max_retries:
+                        time.sleep(2)
+                        continue
+                    _emit(job_id, type="error", message="DeepSeek 返回了空白文章，请尝试换个主题")
+                    return
+
+                break  # success
+
+            except requests.exceptions.Timeout:
+                if attempt < max_retries:
+                    continue
+                _emit(job_id, type="error", message="DeepSeek API 超时，请稍后重试")
+                return
+
+        if not article_md:
             return
-
-        data = resp.json()
-        article_md = data["choices"][0]["message"]["content"].strip()
 
         # 保存草稿
         slug = make_slug(topic[:40])
@@ -432,6 +490,7 @@ def _generate_text_worker(job_id: str, topic: str, style: str, requirements: str
             stamp = int(time.time() * 1000)
             snap_path = snap_dir / f"{slug}.{stamp}.snapshot.md"
             snap_path.write_text(filepath.read_text(encoding="utf-8"), encoding="utf-8")
+            _cleanup_snapshots(snap_dir, keep=20)
 
         filepath.write_text(article_md, encoding="utf-8")
 
@@ -445,6 +504,8 @@ def _generate_text_worker(job_id: str, topic: str, style: str, requirements: str
         _emit(job_id, type="error", message=f"文案生成失败: {e}")
     finally:
         _jobs[job_id]["done"] = True
+        _touch_job(job_id)
+        _cleanup_old_jobs()
 
 
 @app.route("/api/generate-text", methods=["POST"])
@@ -478,6 +539,15 @@ def _generate_images_worker(job_id: str, article_slug: str, position: str, count
     """后台线程：编排 driver.mjs 生配图"""
     _emit(job_id, type="step", step="images", status="running",
           message="🖼️ 正在分析文章锚点...")
+    _touch_job(job_id)
+
+    # Pre-flight: Node 和 driver.mjs 是否可用
+    if not shutil.which("node"):
+        _emit(job_id, type="error", message="未找到 Node.js，请先安装 Node.js（https://nodejs.org）")
+        return
+    if not DRIVER_MJS.exists():
+        _emit(job_id, type="error", message=f"配图驱动脚本未找到: {DRIVER_MJS}")
+        return
 
     try:
         article_path = None
@@ -613,6 +683,8 @@ def _generate_images_worker(job_id: str, article_slug: str, position: str, count
         _emit(job_id, type="error", message=f"配图生成失败: {e}")
     finally:
         _jobs[job_id]["done"] = True
+        _touch_job(job_id)
+        _cleanup_old_jobs()
 
 
 @app.route("/api/generate-images", methods=["POST"])
@@ -785,6 +857,37 @@ def api_writeback():
                 shutil.copy2(cand_file, dest)
 
     return jsonify({"ok": True, "snapshot": snap_path.name})
+
+
+# ═══════════════════════════════════════════
+# v2.0: 删除文章
+# ═══════════════════════════════════════════
+
+@app.route("/api/article/<name>", methods=["DELETE"])
+def api_delete_article(name):
+    import urllib.parse
+    decoded = urllib.parse.unquote(name)
+    if decoded.endswith(".md"):
+        decoded = decoded[:-3]
+
+    path = None
+    for f in ARTICLES.glob("*.md"):
+        if f.stem == decoded or f.name == decoded:
+            path = f
+            break
+    if not path:
+        return jsonify({"ok": False, "message": "文章未找到"}), 404
+
+    # 快照（删除前最后一份）
+    original = path.read_text(encoding="utf-8")
+    snap_dir = BASE_DIR / "snapshots"
+    snap_dir.mkdir(exist_ok=True)
+    stamp = int(time.time() * 1000)
+    snap_path = snap_dir / f"{path.stem}.{stamp}.deleted.snapshot.md"
+    snap_path.write_text(original, encoding="utf-8")
+
+    path.unlink()
+    return jsonify({"ok": True, "name": path.stem})
 
 
 # ═══════════════════════════════════════════
