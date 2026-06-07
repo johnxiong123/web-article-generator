@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>AI 创作工作台</title>
 <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
 <style>
 :root {
   --bg: #f8f7fc;
@@ -333,6 +334,31 @@ body {
   .content-scroll { padding:20px 16px 40px; }
   .resizer { display:none; }
 }
+
+/* ===== Print (PDF export) ===== */
+@media print {
+  .topbar, .panel-left, .panel-right, .resizer, .statusbar, .export-bar { display:none !important; }
+  .panel-center { overflow:visible !important; }
+  .content-scroll { padding:0 !important; }
+  .article-body { font-size:14px; line-height:1.8; }
+  .img-placeholder { border:1px dashed #999; background:#fff; break-inside:avoid; }
+  body { background:#fff; }
+}
+
+/* ===== Export Toolbar ===== */
+.export-bar {
+  position: absolute; top: 12px; right: 24px;
+  display: flex; gap: 8px; z-index: 10;
+}
+.export-btn {
+  display: flex; align-items: center; gap: 5px;
+  padding: 6px 14px; border: 1px solid var(--border);
+  border-radius: 18px; background: var(--card-bg);
+  color: var(--text-secondary); font-size: 12px;
+  font-family: var(--font-body); cursor: pointer;
+  transition: all .15s;
+}
+.export-btn:hover { border-color: var(--accent); color: var(--accent); }
 </style>
 </head>
 <body data-theme="light">
@@ -420,6 +446,10 @@ body {
 
     <!-- Middle: Preview -->
     <main class="panel panel-center" id="panelCenter">
+      <div class="export-bar" id="exportBar" style="display:none">
+        <button class="export-btn" onclick="exportPDF()" title="打印为 PDF">🖨️ 导出 PDF</button>
+        <button class="export-btn" onclick="exportPNG()" title="导出为图片">🖼️ 导出 PNG</button>
+      </div>
       <div class="content-scroll" id="contentArea">
         <div class="empty-state">
           <div class="empty-icon">📝</div>
@@ -537,6 +567,7 @@ function renderArticle(markdown) {
   const html = marked.parse(markdown);
   const contentEl = document.getElementById('contentArea');
   contentEl.innerHTML = `<div class="content-center fade-in"><div class="article-body" id="articleBody">${html}</div></div>`;
+  document.getElementById('exportBar').style.display = 'flex';
   processPlaceholders();
 }
 
@@ -910,6 +941,46 @@ document.getElementById('imageArticle').addEventListener('change', function() {
 document.getElementById('textTopic').addEventListener('keydown', e => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); generateText(); }
 });
+
+/* ===== Export ===== */
+function exportPDF() {
+  // Use browser print → save as PDF
+  window.print();
+}
+
+async function exportPNG() {
+  const body = document.getElementById('articleBody');
+  if (!body) return;
+
+  const btn = document.querySelector('.export-btn[onclick="exportPNG()"]');
+  const origText = btn.textContent;
+  btn.textContent = '⏳ 生成中...';
+  btn.disabled = true;
+
+  try {
+    const canvas = await html2canvas(body, {
+      backgroundColor: '#ffffff',
+      scale: 2,
+      useCORS: true,
+      allowTaint: true,
+    });
+    canvas.toBlob(blob => {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const articleName = state.currentArticle?.replace(/\.md$/, '') || 'article';
+      a.download = `${articleName}.png`;
+      a.href = url;
+      a.click();
+      URL.revokeObjectURL(url);
+    }, 'image/png');
+  } catch(e) {
+    console.error('PNG export failed:', e);
+    alert('导出失败: ' + e.message);
+  } finally {
+    btn.textContent = origText;
+    btn.disabled = false;
+  }
+}
 
 /* ===== Start ===== */
 setupResizers();
