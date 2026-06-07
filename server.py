@@ -666,6 +666,9 @@ def api_progress():
 @app.route("/api/candidates")
 def api_candidates():
     article = request.args.get("article", "")
+    # strip .md suffix if present
+    if article.endswith(".md"):
+        article = article[:-3]
     candidates_dir = BASE_DIR / "candidates"
 
     if article:
@@ -674,9 +677,9 @@ def api_candidates():
         if article_dir.exists():
             candidates_dir = article_dir
         else:
-            # try slug
+            # try stem match (handle slug differences)
             for d in candidates_dir.iterdir():
-                if d.is_dir() and d.name == article:
+                if d.is_dir() and (d.name == article or d.name == make_slug(article)):
                     candidates_dir = d
                     break
 

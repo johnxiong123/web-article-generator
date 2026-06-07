@@ -516,7 +516,8 @@ async function selectArticle(name) {
   contentEl.innerHTML = '<div class="loading">加载中</div>';
 
   try {
-    const stem = name;
+    // Strip .md suffix for API calls (some paths use filename)
+    const stem = name.replace(/\.md$/, '');
     const [data, images, candidates] = await Promise.all([
       api(`/api/article/${encodeURIComponent(stem)}`),
       api(`/api/images?article=${encodeURIComponent(stem)}`),
