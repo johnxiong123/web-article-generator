@@ -1200,6 +1200,37 @@ document.getElementById('textTopic').addEventListener('keydown', e => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); generateText(); }
 });
 
+/* ===== Edit Mode: drag image into textarea ===== */
+function setupEditDropZone() {
+  const ta = document.getElementById('editTextarea');
+  if (!ta) return;
+
+  ta.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+  });
+
+  ta.addEventListener('drop', (e) => {
+    e.preventDefault();
+    if (!dragImageName) return;
+
+    // Insert [图:xxx] at cursor position
+    const marker = `[图:${dragImageName}]`;
+    const start = ta.selectionStart;
+    const end = ta.selectionEnd;
+    const text = ta.value;
+    ta.value = text.substring(0, start) + marker + text.substring(end);
+    // Move cursor after the inserted marker
+    ta.selectionStart = ta.selectionEnd = start + marker.length;
+    ta.focus();
+
+    // Mark dirty and auto-save
+    state.editDirty = true;
+    saveEdit();
+    dragImageName = null;
+  });
+}
+
 /* ===== Edit / Preview Mode ===== */
 let currentMode = 'preview';
 let rawMarkdown = '';
@@ -1358,14 +1389,28 @@ async function exportPNG() {
   btn.disabled = true;
 
   try {
-    // Create a clean clone on white background for proper capture
+    // Clone the article body into a visible overlay for proper rendering
     const clone = body.cloneNode(true);
-    const wrapper = document.createElement('div');
-    wrapper.style.cssText = 'position:fixed;left:-9999px;top:0;width:800px;padding:40px;background:#ffffff;';
-    wrapper.appendChild(clone);
-    document.body.appendChild(wrapper);
+    const overlay = document.createElement('div');
+    overlay.style.cssText = `
+      position:fixed; left:0; top:0; width:800px; max-height:100vh;
+      overflow-y:auto; padding:40px; background:#ffffff;
+      z-index:9999; font-family:var(--font-body); color:#2d2d38;
+      line-height:1.8; font-size:15px;
+    `;
+    overlay.innerHTML = `<div style="max-width:720px;margin:0 auto;">${clone.innerHTML}</div>`;
+    document.body.appendChild(overlay);
 
-    const canvas = await html2canvas(clone, {
+    // Wait for all images to load
+    const imgs = overlay.querySelectorAll('img');
+    await Promise.all([...imgs].map(img => {
+      if (img.complete) return Promise.resolve();
+      return new Promise(r => { img.onload = r; img.onerror = r; });
+    }));
+    // Extra wait for layout
+    await new Promise(r => setTimeout(r, 300));
+
+    const canvas = await html2canvas(overlay, {
       backgroundColor: '#ffffff',
       scale: 2,
       useCORS: true,
@@ -1373,7 +1418,7 @@ async function exportPNG() {
       logging: false,
     });
 
-    wrapper.remove();
+    overlay.remove();
 
     canvas.toBlob(blob => {
       const url = URL.createObjectURL(blob);
@@ -1396,6 +1441,7 @@ async function exportPNG() {
 /* ===== Start ===== */
 setupResizers();
 setupDropZone();
+setupEditDropZone();
 init();
 </script>
 </body>
