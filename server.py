@@ -438,6 +438,8 @@ def _generate_text_worker(job_id: str, topic: str, style: str, requirements: str
 
     except Exception as e:
         _emit(job_id, type="error", message=f"文案生成失败: {e}")
+    finally:
+        _jobs[job_id]["done"] = True
 
 
 @app.route("/api/generate-text", methods=["POST"])
@@ -604,6 +606,8 @@ def _generate_images_worker(job_id: str, article_slug: str, position: str, count
 
     except Exception as e:
         _emit(job_id, type="error", message=f"配图生成失败: {e}")
+    finally:
+        _jobs[job_id]["done"] = True
 
 
 @app.route("/api/generate-images", methods=["POST"])
