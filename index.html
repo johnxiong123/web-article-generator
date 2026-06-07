@@ -151,6 +151,31 @@ body {
   height:1px; background:var(--border); margin:18px 0;
 }
 
+/* ===== Article List ===== */
+.article-list {
+  max-height: 240px; overflow-y: auto;
+  border: 1px solid var(--border); border-radius: 8px;
+}
+.article-list-item {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 12px; cursor: pointer;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px; transition: background .15s;
+}
+.article-list-item:last-child { border-bottom: none; }
+.article-list-item:hover { background: var(--accent-light); }
+.article-list-item.active { background: var(--accent-light); border-left: 3px solid var(--accent); }
+.article-list-item-name {
+  flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-weight: 500;
+}
+.article-list-item-meta {
+  font-size: 11px; color: var(--text-secondary); flex-shrink: 0; margin-left: 8px;
+}
+.article-list-empty {
+  padding: 20px; text-align: center; font-size: 12px; color: var(--text-secondary);
+}
+
 .console-status {
   margin-top:10px; font-size:12px; color: var(--text-secondary);
   line-height: 1.6;
@@ -435,6 +460,14 @@ body {
     <!-- Left: Console -->
     <aside class="panel panel-left" id="panelLeft">
       <div class="panel-scroll">
+        <!-- 文章列表 -->
+        <div class="console-section" id="articleListSection">
+          <div class="console-section-title">📄 文章列表</div>
+          <div class="article-list" id="articleList"></div>
+        </div>
+
+        <div class="console-divider"></div>
+
         <!-- 生文案 -->
         <div class="console-section">
           <div class="console-section-title">✍️ 生文案</div>
@@ -581,9 +614,30 @@ async function init() {
   state.articles = articles;
   state.images = [];
   state.candidates = [];
+  renderArticleList();
   renderArticleSelect();
   updateImagePanelState();
   if (articles.length > 0) selectArticle(articles[0].filename);
+}
+
+/* ===== Article List ===== */
+function renderArticleList() {
+  const el = document.getElementById('articleList');
+  if (state.articles.length === 0) {
+    el.innerHTML = '<div class="article-list-empty">暂无文章<br><small>在下方输入主题生成第一篇</small></div>';
+    return;
+  }
+  const current = state.currentArticle?.replace(/\.md$/, '');
+  el.innerHTML = state.articles.map(a => {
+    const stem = a.name;
+    const active = current === stem ? ' active' : '';
+    const imgLabel = a.image_count > 0 ? `🖼${a.image_count}` : '';
+    return `
+      <div class="article-list-item${active}" onclick="selectArticle('${a.filename.replace(/'/g, "\\'")}')">
+        <span class="article-list-item-name">${stem}</span>
+        <span class="article-list-item-meta">${imgLabel}</span>
+      </div>`;
+  }).join('');
 }
 
 /* ===== Left Panel: Article Select ===== */
@@ -609,6 +663,7 @@ async function selectArticle(name) {
   renderArticleSelect();
   const contentEl = document.getElementById('contentArea');
   contentEl.innerHTML = '<div class="loading">加载中</div>';
+  renderArticleList();
 
   try {
     // Strip .md suffix for API calls (some paths use filename)
@@ -748,6 +803,7 @@ async function deleteArticle() {
       document.getElementById('candidatesGrid').innerHTML = '<div class="candidates-empty">暂无候选图</div>';
       const articles = await api('/api/articles');
       state.articles = articles;
+      renderArticleList();
       renderArticleSelect();
       updateImagePanelState();
       updateStatus('');
@@ -1034,6 +1090,7 @@ function listenProgress(jobId, type) {
 async function refreshArticlesAndSelect(slug) {
   const articles = await api('/api/articles');
   state.articles = articles;
+  renderArticleList();
   renderArticleSelect();
   updateImagePanelState();
 
