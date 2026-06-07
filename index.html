@@ -3,34 +3,37 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>文章草稿预览器</title>
+<title>AI 创作工作台</title>
 <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 <style>
 :root {
-  --bg: #f5f4f0;
-  --sidebar-bg: #ffffff;
+  --bg: #f8f7fc;
+  --sidebar-bg: #fafafd;
   --card-bg: #ffffff;
-  --text: #2d2d2d;
-  --text-secondary: #888;
-  --accent: #e8734a;
-  --accent-light: rgba(232,115,74,.08);
-  --border: #e8e6e1;
-  --shadow: 0 1px 3px rgba(0,0,0,.06);
-  --radius: 10px;
-  --content-max: 720px;
+  --text: #2d2d38;
+  --text-secondary: #8888a0;
+  --accent: #5b7fff;
+  --accent-light: rgba(91,127,255,.08);
+  --accent-hover: #4a6eef;
+  --border: #e8e6f0;
+  --shadow: 0 2px 8px rgba(91,127,255,.08);
+  --radius: 12px;
   --font-body: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   --font-title: "Georgia", "Noto Serif SC", "Songti SC", serif;
+  --content-max: 720px;
 }
+
 [data-theme="dark"] {
   --bg: #16162a;
   --sidebar-bg: #1e1e38;
   --card-bg: #24243e;
   --text: #e4e4e8;
   --text-secondary: #8888a0;
-  --accent: #f09060;
-  --accent-light: rgba(240,144,96,.12);
+  --accent: #7b93ff;
+  --accent-light: rgba(123,147,255,.12);
+  --accent-hover: #6a82ee;
   --border: #33335a;
-  --shadow: 0 1px 3px rgba(0,0,0,.3);
+  --shadow: 0 2px 8px rgba(0,0,0,.3);
 }
 
 * { margin:0; padding:0; box-sizing:border-box; }
@@ -44,86 +47,129 @@ body {
 
 /* ===== Layout ===== */
 .app { display:flex; flex-direction:column; height:100vh; }
+
+/* Top Bar */
 .topbar {
   display:flex; align-items:center; justify-content:space-between;
-  padding: 0 24px; height: 54px; min-height: 54px;
+  padding: 0 20px; height: 50px; min-height: 50px;
   background: var(--sidebar-bg);
   border-bottom: 1px solid var(--border);
   z-index: 10;
 }
 .topbar-left { display:flex; align-items:center; gap:10px; }
-.topbar-logo { font-size:18px; font-weight:700; }
+.topbar-logo { font-size:17px; font-weight:700; }
 .topbar-logo span { color: var(--accent); }
-.topbar-center { display:flex; gap:4px; background: var(--bg); border-radius:8px; padding:3px; }
+.topbar-center { display:flex; gap:4px; background: var(--bg); border-radius:20px; padding:3px; }
 .view-btn {
   border:none; background:transparent; color:var(--text-secondary);
-  padding:6px 14px; border-radius:6px; cursor:pointer;
-  font-size:13px; font-family:var(--font-body); transition:all .2s;
+  padding:5px 14px; border-radius:18px; cursor:pointer;
+  font-size:12px; font-family:var(--font-body); transition:all .2s;
 }
 .view-btn.active { background:var(--card-bg); color:var(--text); box-shadow:var(--shadow); }
 .view-btn:hover:not(.active) { color:var(--text); }
 .topbar-right { display:flex; align-items:center; gap:12px; }
 .theme-toggle {
-  width:36px; height:36px; border-radius:8px; border:1px solid var(--border);
-  background:var(--card-bg); cursor:pointer; font-size:16px;
+  width:34px; height:34px; border-radius:50%; border:1px solid var(--border);
+  background:var(--card-bg); cursor:pointer; font-size:15px;
   display:flex; align-items:center; justify-content:center; transition:all .2s;
 }
 .theme-toggle:hover { border-color:var(--accent); }
 
-/* Generate Button */
-.gen-btn {
-  display:flex; align-items:center; gap:6px;
-  padding:8px 16px; border-radius:8px; border:none;
-  background: var(--accent); color:#fff;
-  font-size:13px; font-weight:600; font-family:var(--font-body);
-  cursor:pointer; transition: transform .15s, opacity .15s;
-}
-.gen-btn:hover { opacity:.9; transform:scale(1.02); }
-.gen-btn:active { transform:scale(.98); }
+/* ===== Three-Panel Main ===== */
+.main-layout { display:flex; flex:1; overflow:hidden; }
 
-.main-layout { display:flex; flex:1; overflow:hidden; position:relative; }
+/* Panels */
+.panel { overflow-y:auto; }
+.panel-left { width: 280px; min-width: 220px; background: var(--sidebar-bg); border-right: 1px solid var(--border); }
+.panel-center { flex:1; background: var(--bg); }
+.panel-right { width: 280px; min-width: 220px; background: var(--sidebar-bg); border-left: 1px solid var(--border); }
 
-/* ===== Sidebar ===== */
-.sidebar {
-  width: 260px; min-width:260px;
-  background: var(--sidebar-bg);
-  border-right: 1px solid var(--border);
-  display:flex; flex-direction:column;
-  overflow-y: auto;
-}
-.sidebar-header {
-  padding: 18px 20px 12px;
-  font-size: 12px; font-weight:600;
-  text-transform:uppercase; letter-spacing:.5px;
-  color: var(--text-secondary);
-}
-.article-item {
-  display:flex; align-items:flex-start; gap:10px;
-  padding: 14px 20px; cursor:pointer;
-  border-bottom: 1px solid var(--border);
+.panel-scroll { padding: 18px; }
+
+/* Resizer */
+.resizer {
+  width: 4px; cursor: col-resize;
+  background: transparent;
   transition: background .15s;
+  z-index: 5;
 }
-.article-item:hover { background: var(--accent-light); }
-.article-item.active { background: var(--accent-light); border-left:3px solid var(--accent); }
-.article-dot {
-  width:8px; height:8px; border-radius:50%; margin-top:6px; flex-shrink:0;
-  border: 2px solid var(--accent);
-}
-.article-dot.full { background: var(--accent); }
-.article-dot.empty { background: transparent; }
-.article-dot.partial { background: repeating-linear-gradient(90deg, var(--accent) 0 4px, transparent 4px 8px); }
-.article-info { flex:1; min-width:0; }
-.article-name {
-  font-size:14px; font-weight:500; white-space:nowrap;
-  overflow:hidden; text-overflow:ellipsis;
-}
-.article-meta { font-size:12px; color:var(--text-secondary); margin-top:3px; }
+.resizer:hover, .resizer.active { background: var(--accent); }
 
-/* ===== Content ===== */
-.content { flex:1; overflow-y:auto; position:relative; }
-.content-scroll { padding:40px 60px 80px; min-height:100%; }
+/* ===== Console (Left Panel) ===== */
+.console-section {
+  margin-bottom: 18px;
+}
+.console-section-title {
+  font-size: 14px; font-weight: 700;
+  margin-bottom: 12px; color: var(--text);
+}
+.console-field {
+  margin-bottom: 12px;
+}
+.console-field label {
+  display: block; font-size: 11px; font-weight: 600;
+  color: var(--text-secondary); margin-bottom: 5px;
+  text-transform: uppercase; letter-spacing: .4px;
+}
+.console-field textarea, .console-field select, .console-field input {
+  width:100%; padding:9px 12px; border:1px solid var(--border);
+  border-radius: 8px; background:var(--bg); color:var(--text);
+  font-size:13px; font-family:var(--font-body); resize:none;
+  transition:border-color .15s;
+}
+.console-field textarea:focus, .console-field select:focus, .console-field input:focus {
+  outline:none; border-color:var(--accent);
+}
+.console-field select { cursor:pointer; }
+.checkbox-group { display:flex; gap:12px; }
+.checkbox-label {
+  font-size:12px; color:var(--text-secondary); cursor:pointer;
+  display:flex; align-items:center; gap:4px;
+}
 
-/* Article */
+.console-btn {
+  width:100%; padding:11px; border:none; border-radius:20px;
+  background:var(--accent); color:#fff;
+  font-size:14px; font-weight:600; font-family:var(--font-body);
+  cursor:pointer; transition:opacity .15s, transform .15s;
+  margin-top:4px;
+}
+.console-btn:hover { opacity:.9; }
+.console-btn:active { transform:scale(.98); }
+.console-btn:disabled {
+  opacity:.4; cursor:not-allowed;
+  background: var(--border); color: var(--text-secondary);
+}
+.console-btn.secondary {
+  background: transparent; color: var(--accent);
+  border: 1px solid var(--accent);
+}
+.console-btn.secondary:hover { background: var(--accent-light); }
+
+.console-divider {
+  height:1px; background:var(--border); margin:18px 0;
+}
+
+.console-status {
+  margin-top:10px; font-size:12px; color: var(--text-secondary);
+  line-height: 1.6;
+}
+.console-status.error { color: #e74c3c; }
+.console-status.success { color: #4caf50; }
+.console-status .spinner {
+  display:inline-block; width:12px; height:12px;
+  border:2px solid var(--border);
+  border-top-color:var(--accent); border-radius:50%;
+  animation:spin .6s linear infinite;
+  vertical-align:middle; margin-right:6px;
+}
+@keyframes spin { to { transform:rotate(360deg); } }
+
+/* ===== Content (Middle Panel) ===== */
+.content-scroll { padding:40px 48px 80px; min-height:100%; }
+.content-center { max-width:var(--content-max); margin:0 auto; }
+
+/* Article body */
 .article-body { line-height:1.9; font-size:16px; color:var(--text); }
 .article-body h1 {
   font-family: var(--font-title);
@@ -152,39 +198,84 @@ body {
 .article-body th { background:var(--bg); font-weight:600; }
 .article-body a { color:var(--accent); }
 
-/* ===== Image Card ===== */
-.image-card {
-  margin: 28px 0; border-radius:var(--radius); overflow:hidden;
-  background:var(--card-bg); box-shadow: var(--shadow); border:1px solid var(--border);
-  transition: box-shadow .2s;
+/* ===== Placeholder highlight ===== */
+.img-placeholder {
+  margin: 16px 0; padding: 8px;
+  border: 2px dashed #f0b400;
+  background: #fffbe6;
+  border-radius: var(--radius);
+  text-align: center;
+  position: relative;
 }
-.image-card:hover { box-shadow: 0 4px 16px rgba(0,0,0,.1); }
-.image-card img { width:100%; display:block; cursor:zoom-in; }
-.image-card-bar {
+.img-placeholder img { max-width:100%; border-radius:6px; }
+.img-placeholder figcaption {
+  color: #b8860b; font-size: 13px; margin-top: 6px;
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+}
+.img-placeholder figcaption .tag {
+  background: #f0b400; color: #fff; font-size: 11px;
+  padding: 2px 8px; border-radius: 4px; font-weight: 600;
+}
+.img-missing {
+  margin: 16px 0; padding: 14px;
+  border: 2px dashed #e74c3c;
+  background: #fdecea; color: #c0392b;
+  border-radius: var(--radius);
+  text-align: center; font-size: 14px;
+}
+
+/* Drop zone indicator */
+.drop-line {
+  height: 3px; background: var(--accent);
+  margin: 8px 0; border-radius: 2px;
+  animation: dropPulse .8s ease-in-out infinite;
+}
+@keyframes dropPulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+/* ===== Candidates (Right Panel) ===== */
+.candidates-header { margin-bottom: 14px; }
+.candidates-prompt {
+  font-size: 12px; color: var(--text-secondary);
+  margin-top: 4px; line-height: 1.5;
+}
+.candidates-grid {
+  display: grid; grid-template-columns: 1fr 1fr;
+  gap: 10px; margin-bottom: 16px;
+}
+.candidates-empty {
+  grid-column: 1 / -1;
+  text-align: center; padding: 40px 16px;
+  font-size: 13px; color: var(--text-secondary);
+  line-height: 1.8;
+}
+.candidate-card {
+  border-radius: var(--radius); overflow: hidden;
+  background: var(--card-bg); border: 1px solid var(--border);
+  cursor: grab; transition: box-shadow .15s, transform .15s;
+}
+.candidate-card:hover { box-shadow: var(--shadow); transform: translateY(-1px); }
+.candidate-card:active { cursor: grabbing; }
+.candidate-card.adopted { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-light); }
+.candidate-card img { width:100%; display:block; aspect-ratio:16/9; object-fit:cover; }
+.candidate-card-bar {
   display:flex; align-items:center; justify-content:space-between;
-  padding:10px 16px; font-size:13px; color:var(--text-secondary);
-  background:var(--bg);
+  padding:8px 10px; font-size:11px; color:var(--text-secondary);
 }
-.image-card-label { display:flex; align-items:center; gap:6px; }
-.image-card-label .tag {
-  background:var(--accent); color:#fff; font-size:11px;
-  padding:2px 8px; border-radius:4px; font-weight:600;
-}
-.image-card-actions { display:flex; gap:4px; }
-.img-action-btn {
+.candidate-card-bar .adopt-btn {
   border:1px solid var(--border); background:var(--card-bg);
-  padding:4px 10px; border-radius:5px; cursor:pointer;
-  font-size:12px; color:var(--text-secondary); transition:all .15s;
+  padding:3px 8px; border-radius:12px; cursor:pointer;
+  font-size:11px; color:var(--accent); transition:all .15s;
   font-family:var(--font-body);
 }
-.img-action-btn:hover { border-color:var(--accent); color:var(--accent); }
+.candidate-card-bar .adopt-btn:hover { background:var(--accent); color:#fff; border-color:var(--accent); }
+.candidate-card-bar .adopt-btn.adopted { background:var(--accent); color:#fff; border-color:var(--accent); }
 
 /* ===== Status Bar ===== */
 .statusbar {
   display:flex; align-items:center; gap:16px;
-  padding:0 24px; height:32px; min-height:32px;
+  padding:0 20px; height:30px; min-height:30px;
   background:var(--sidebar-bg); border-top:1px solid var(--border);
-  font-size:12px; color:var(--text-secondary);
+  font-size:11px; color:var(--text-secondary);
 }
 
 /* ===== Empty State ===== */
@@ -195,15 +286,8 @@ body {
 .empty-icon { font-size:64px; margin-bottom:20px; opacity:.5; }
 .empty-title { font-size:20px; font-weight:600; margin-bottom:8px; }
 .empty-desc { font-size:14px; color:var(--text-secondary); line-height:1.7; max-width:360px; }
-.empty-btn {
-  margin-top:24px; padding:10px 28px; border:none;
-  background:var(--accent); color:#fff; border-radius:8px;
-  font-size:14px; font-weight:500; cursor:pointer;
-  font-family:var(--font-body); transition:transform .15s;
-}
-.empty-btn:hover { transform:scale(1.03); }
 
-/* ===== Mobile Simulation ===== */
+/* ===== Mobile Overlay ===== */
 .mobile-overlay {
   display:none; position:fixed; inset:0; z-index:100;
   background:rgba(0,0,0,.6); backdrop-filter:blur(4px);
@@ -216,13 +300,8 @@ body {
   display:flex; flex-direction:column; overflow:hidden;
   position:relative; border:8px solid #1a1a1a;
 }
-.phone-notch {
-  width:160px; height:28px; background:#1a1a1a;
-  border-radius:0 0 18px 18px; margin:0 auto; position:relative; z-index:2;
-}
-.phone-screen {
-  flex:1; overflow-y:auto; padding:20px 16px 40px; background:var(--bg);
-}
+.phone-notch { width:160px; height:28px; background:#1a1a1a; border-radius:0 0 18px 18px; margin:0 auto; position:relative; z-index:2; }
+.phone-screen { flex:1; overflow-y:auto; padding:20px 16px 40px; background:var(--bg); }
 .phone-screen .article-body { font-size:15px; }
 .phone-close {
   position:absolute; top:14px; right:14px;
@@ -233,7 +312,14 @@ body {
   z-index:10; backdrop-filter:blur(4px);
 }
 
-/* ===== Loading ===== */
+/* ===== Utility ===== */
+.fade-in { animation:fadeIn .3s ease; }
+@keyframes fadeIn { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
+::-webkit-scrollbar { width:5px; }
+::-webkit-scrollbar-track { background:transparent; }
+::-webkit-scrollbar-thumb { background:var(--border); border-radius:3px; }
+::-webkit-scrollbar-thumb:hover { background:var(--text-secondary); }
+
 .loading { text-align:center; padding:60px; color:var(--text-secondary); font-size:14px; }
 .loading::after {
   content:''; display:inline-block;
@@ -241,131 +327,11 @@ body {
   border-top-color:var(--accent); border-radius:50%;
   animation:spin .6s linear infinite; margin-left:8px; vertical-align:middle;
 }
-@keyframes spin { to { transform:rotate(360deg); } }
-
-/* ===== Scrollbar ===== */
-::-webkit-scrollbar { width:6px; }
-::-webkit-scrollbar-track { background:transparent; }
-::-webkit-scrollbar-thumb { background:var(--border); border-radius:3px; }
-::-webkit-scrollbar-thumb:hover { background:var(--text-secondary); }
-
-.content-center { max-width:var(--content-max); margin:0 auto; }
 
 @media (max-width: 768px) {
-  .sidebar { display:none; }
+  .panel-left, .panel-right { display:none; }
   .content-scroll { padding:20px 16px 40px; }
-}
-
-.fade-in { animation:fadeIn .3s ease; }
-@keyframes fadeIn { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
-
-/* =====================================================
-   ✨ 生成面板
-   ===================================================== */
-.gen-overlay {
-  display:none; position:fixed; inset:0; z-index:200;
-  background:rgba(0,0,0,.45); backdrop-filter:blur(3px);
-  align-items:flex-start; justify-content:flex-end;
-}
-.gen-overlay.show { display:flex; }
-
-.gen-panel {
-  width:420px; height:100%;
-  background:var(--sidebar-bg);
-  border-left:1px solid var(--border);
-  display:flex; flex-direction:column;
-  transform:translateX(100%);
-  transition:transform .3s cubic-bezier(.4,0,.2,1);
-  box-shadow:-8px 0 32px rgba(0,0,0,.12);
-}
-.gen-overlay.show .gen-panel { transform:translateX(0); }
-
-.gen-header {
-  display:flex; align-items:center; justify-content:space-between;
-  padding:20px 24px; border-bottom:1px solid var(--border);
-  flex-shrink:0;
-}
-.gen-header h3 { font-size:16px; font-weight:700; }
-.gen-close {
-  width:32px; height:32px; border-radius:8px;
-  border:1px solid var(--border); background:transparent;
-  cursor:pointer; font-size:16px; color:var(--text-secondary);
-  display:flex; align-items:center; justify-content:center;
-  transition:all .15s;
-}
-.gen-close:hover { border-color:var(--accent); color:var(--accent); }
-
-.gen-body { flex:1; overflow-y:auto; padding:24px; display:flex; flex-direction:column; gap:18px; }
-
-.gen-field label {
-  display:block; font-size:13px; font-weight:600;
-  color:var(--text-secondary); margin-bottom:8px; text-transform:uppercase; letter-spacing:.4px;
-}
-.gen-field textarea, .gen-field input {
-  width:100%; padding:12px 14px; border:1px solid var(--border);
-  border-radius:8px; background:var(--bg); color:var(--text);
-  font-size:14px; font-family:var(--font-body); resize:none;
-  transition:border-color .15s;
-}
-.gen-field textarea { height:100px; }
-.gen-field textarea:focus, .gen-field input:focus {
-  outline:none; border-color:var(--accent);
-}
-
-.gen-submit {
-  width:100%; padding:13px; border:none; border-radius:8px;
-  background:var(--accent); color:#fff;
-  font-size:15px; font-weight:600; font-family:var(--font-body);
-  cursor:pointer; transition:opacity .15s, transform .15s;
-}
-.gen-submit:hover { opacity:.9; }
-.gen-submit:active { transform:scale(.98); }
-.gen-submit:disabled { opacity:.5; cursor:not-allowed; }
-
-/* 进度步骤 */
-.gen-progress { display:flex; flex-direction:column; gap:12px; }
-.gen-progress-title {
-  font-size:13px; font-weight:600; color:var(--text-secondary);
-  text-transform:uppercase; letter-spacing:.4px; margin-bottom:4px;
-}
-
-.step-item {
-  display:flex; align-items:flex-start; gap:12px;
-  padding:14px 16px; border-radius:10px;
-  background:var(--bg); border:1px solid var(--border);
-  transition:all .3s;
-}
-.step-item.running { border-color:var(--accent); background:var(--accent-light); }
-.step-item.done { border-color:#4caf50; background:rgba(76,175,80,.06); }
-.step-item.error { border-color:#f44336; background:rgba(244,67,54,.06); }
-
-.step-icon { font-size:20px; flex-shrink:0; line-height:1.3; }
-.step-text { font-size:14px; line-height:1.5; }
-.step-item.running .step-icon { animation:pulse 1.2s ease-in-out infinite; }
-@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
-
-/* 流式输出框 */
-.stream-box {
-  margin-top:10px; padding:12px 14px;
-  background:var(--bg-secondary,#f7f6f3); border:1px solid var(--border);
-  border-radius:8px; font-size:12px; line-height:1.65;
-  color:var(--text-secondary); max-height:200px; overflow-y:auto;
-  white-space:pre-wrap; word-break:break-word;
-  font-family:ui-monospace,'SF Mono',Menlo,monospace;
-  display:none; transition:opacity .2s;
-}
-.stream-box.active { display:block; }
-
-/* 完成提示 */
-.gen-done-msg {
-  padding:16px; border-radius:10px;
-  background:rgba(76,175,80,.08); border:1px solid #4caf50;
-  font-size:14px; color:var(--text); text-align:center; line-height:1.7;
-}
-
-.gen-footer {
-  padding:16px 24px; border-top:1px solid var(--border);
-  flex-shrink:0;
+  .resizer { display:none; }
 }
 </style>
 </head>
@@ -375,43 +341,117 @@ body {
   <!-- Top Bar -->
   <header class="topbar">
     <div class="topbar-left">
-      <div class="topbar-logo"><span>✎</span> 草稿预览器</div>
+      <div class="topbar-logo"><span>✎</span> AI 创作工作台</div>
     </div>
     <div class="topbar-center">
       <button class="view-btn active" data-view="desktop">桌面</button>
       <button class="view-btn" data-view="mobile">手机模拟</button>
     </div>
     <div class="topbar-right">
-      <button class="gen-btn" id="genBtn" onclick="openGenPanel()">✨ 生成新文章</button>
       <button class="theme-toggle" id="themeToggle" title="切换暗色调">☾</button>
     </div>
   </header>
 
-  <!-- Main -->
-  <div class="main-layout">
-    <!-- Sidebar -->
-    <aside class="sidebar">
-      <div class="sidebar-header">文章列表</div>
-      <div id="articleList"></div>
+  <!-- Three-Panel Main -->
+  <div class="main-layout" id="mainLayout">
+    <!-- Left: Console -->
+    <aside class="panel panel-left" id="panelLeft">
+      <div class="panel-scroll">
+        <!-- 生文案 -->
+        <div class="console-section">
+          <div class="console-section-title">✍️ 生文案</div>
+          <div class="console-field">
+            <label>文章主题</label>
+            <textarea id="textTopic" placeholder="例如：2026年 AI 产品经理入门指南" rows="2"></textarea>
+          </div>
+          <div class="console-field">
+            <label>内容要求（选填）</label>
+            <textarea id="textRequirements" placeholder="例如：800字、口语化、面向初学者" rows="2"></textarea>
+          </div>
+          <div class="console-field">
+            <label>风格</label>
+            <select id="textStyle">
+              <option value="科普">科普</option>
+              <option value="实用干货">实用干货</option>
+              <option value="轻松幽默">轻松幽默</option>
+              <option value="小红书">小红书</option>
+              <option value="深度解读">深度解读</option>
+            </select>
+          </div>
+          <button class="console-btn" id="btnGenerateText" onclick="generateText()">▶ 生成文案</button>
+          <div class="console-status" id="textStatus"></div>
+        </div>
+
+        <div class="console-divider"></div>
+
+        <!-- 生图 -->
+        <div class="console-section" id="imageSection">
+          <div class="console-section-title">🖼️ 生配图</div>
+          <div class="console-field">
+            <label>依据文章</label>
+            <select id="imageArticle">
+              <option value="">-- 请先生成文案 --</option>
+            </select>
+          </div>
+          <div class="console-field">
+            <label>配图位置</label>
+            <div class="checkbox-group">
+              <label class="checkbox-label"><input type="checkbox" value="front" checked> 开头</label>
+              <label class="checkbox-label"><input type="checkbox" value="middle" checked> 中段</label>
+              <label class="checkbox-label"><input type="checkbox" value="end" checked> 结尾</label>
+            </div>
+          </div>
+          <div class="console-field">
+            <label>数量</label>
+            <select id="imageCount">
+              <option value="3">3 张</option>
+              <option value="4">4 张</option>
+              <option value="6">6 张</option>
+            </select>
+          </div>
+          <button class="console-btn" id="btnGenerateImages" onclick="generateImages()" disabled>▶ 生成配图</button>
+          <div class="console-status" id="imageStatus"></div>
+        </div>
+      </div>
     </aside>
-    <!-- Content -->
-    <div class="content">
+
+    <!-- Resizer L-M -->
+    <div class="resizer" id="resizerL"></div>
+
+    <!-- Middle: Preview -->
+    <main class="panel panel-center" id="panelCenter">
       <div class="content-scroll" id="contentArea">
         <div class="empty-state">
           <div class="empty-icon">📝</div>
           <div class="empty-title">还没有文章</div>
-          <div class="empty-desc">点击右上角「✨ 生成新文章」，输入主题即可自动生成文案和配图</div>
-          <button class="empty-btn" onclick="openGenPanel()">✨ 生成第一篇文章</button>
+          <div class="empty-desc">在左侧控制台输入主题，点击「生成文案」开始创作</div>
         </div>
       </div>
-    </div>
+    </main>
+
+    <!-- Resizer M-R -->
+    <div class="resizer" id="resizerR"></div>
+
+    <!-- Right: Candidates -->
+    <aside class="panel panel-right" id="panelRight">
+      <div class="panel-scroll">
+        <div class="candidates-header">
+          <div class="console-section-title">🖼️ 生图待选区</div>
+          <div class="candidates-prompt" id="candidatesPrompt">暂无候选图</div>
+        </div>
+        <div class="candidates-grid" id="candidatesGrid">
+          <div class="candidates-empty">生成配图后将出现在这里<br>拖拽图片到左侧预览区即可排版</div>
+        </div>
+        <button class="console-btn secondary" id="btnRegenerate" onclick="regenerateImages()" style="display:none">⟳ 全部重生成</button>
+      </div>
+    </aside>
   </div>
 
   <!-- Status Bar -->
   <div class="statusbar">
     <span id="statusFile">未选择文章</span>
     <span id="statusImages"></span>
-    <span id="statusTime"></span>
+    <span id="statusRefresh">⟳ 自动刷新: ON</span>
   </div>
 </div>
 
@@ -424,57 +464,13 @@ body {
   </div>
 </div>
 
-<!-- ✨ 生成面板 -->
-<div class="gen-overlay" id="genOverlay" onclick="handleOverlayClick(event)">
-  <div class="gen-panel" id="genPanel">
-
-    <div class="gen-header">
-      <h3>✨ 生成新文章</h3>
-      <button class="gen-close" onclick="closeGenPanel()">✕</button>
-    </div>
-
-    <div class="gen-body" id="genBody">
-      <!-- 输入表单 -->
-      <div id="genForm">
-        <div class="gen-field">
-          <label>文章主题 *</label>
-          <textarea id="genTopic" placeholder="例如：2026年 AI 产品经理入门指南&#10;例如：如何用 AI 工具提升写作效率&#10;例如：独立开发者的一年复盘"></textarea>
-        </div>
-        <div class="gen-field">
-          <label>风格 / 语气（选填）</label>
-          <input id="genStyle" type="text" placeholder="例如：实用干货、轻松幽默、适合小红书…">
-        </div>
-        <button class="gen-submit" id="genSubmit" onclick="startGeneration()">✨ 开始生成</button>
-      </div>
-
-      <!-- 进度区域（生成中显示） -->
-      <div id="genProgressArea" style="display:none">
-        <div class="gen-progress-title">生成进度</div>
-        <div class="gen-progress" id="genSteps"></div>
-        <!-- 流式输出预览框（step1 生成文案时实时显示） -->
-        <div id="streamBox" class="stream-box"></div>
-      </div>
-
-      <!-- 完成提示 -->
-      <div id="genDoneArea" style="display:none">
-        <div class="gen-done-msg" id="genDoneMsg"></div>
-      </div>
-    </div>
-
-    <div class="gen-footer" id="genFooter" style="display:none">
-      <button class="gen-submit" id="genViewBtn" onclick="closeGenPanel()">查看文章 →</button>
-    </div>
-
-  </div>
-</div>
-
 <script>
 /* ===== State ===== */
 const state = {
   articles: [],
   images: [],
-  currentFile: null,
-  imagePositions: {},
+  candidates: [],
+  currentArticle: null,
   theme: 'light',
 };
 
@@ -489,137 +485,367 @@ async function init() {
   const articles = await api('/api/articles');
   state.articles = articles;
   state.images = [];
-  renderArticleList();
+  state.candidates = [];
+  renderArticleSelect();
+  updateImagePanelState();
   if (articles.length > 0) selectArticle(articles[0].filename);
 }
 
-/* ===== Render Article List ===== */
-function renderArticleList() {
-  const el = document.getElementById('articleList');
-  if (state.articles.length === 0) {
-    el.innerHTML = `
-      <div class="empty-state" style="padding:40px 20px">
-        <div class="empty-icon" style="font-size:40px">📁</div>
-        <div class="empty-title" style="font-size:15px">还没有文章</div>
-        <div class="empty-desc" style="font-size:12px">点击「✨ 生成新文章」开始</div>
-      </div>`;
-    return;
-  }
-  el.innerHTML = state.articles.map(a => {
-    const ic = a.image_count || 0;
-    const dotClass = ic >= 3 ? 'full' : ic > 0 ? 'partial' : 'empty';
-    const imgLabel = ic > 0 ? `${ic}张配图` : '无配图';
-    return `
-      <div class="article-item ${state.currentFile === a.filename ? 'active' : ''}"
-           onclick="selectArticle('${a.filename.replace(/'/g,"\\'")}')">
-        <div class="article-dot ${dotClass}"></div>
-        <div class="article-info">
-          <div class="article-name">${a.name}</div>
-          <div class="article-meta">${imgLabel} · ${formatTime(a.modified)}</div>
-        </div>
-      </div>`;
-  }).join('');
+/* ===== Left Panel: Article Select ===== */
+function renderArticleSelect() {
+  const sel = document.getElementById('imageArticle');
+  const current = state.currentArticle;
+  sel.innerHTML = state.articles.length === 0
+    ? '<option value="">-- 请先生成文案 --</option>'
+    : state.articles.map(a =>
+        `<option value="${a.name}" ${a.name === current ? 'selected' : ''}>${a.name}</option>`
+      ).join('');
 }
 
-/* ===== Select Article ===== */
-async function selectArticle(filename) {
-  state.currentFile = filename;
-  renderArticleList();
+function updateImagePanelState() {
+  const btn = document.getElementById('btnGenerateImages');
+  btn.disabled = state.articles.length === 0;
+  btn.title = state.articles.length === 0 ? '请先生成文案' : '';
+}
+
+/* ===== Middle Panel: Select & Preview ===== */
+async function selectArticle(name) {
+  state.currentArticle = name;
+  renderArticleSelect();
   const contentEl = document.getElementById('contentArea');
   contentEl.innerHTML = '<div class="loading">加载中</div>';
 
   try {
-    const stem = filename.replace(/\.\w+$/, '');
-    const [data, images] = await Promise.all([
+    const stem = name;
+    const [data, images, candidates] = await Promise.all([
       api(`/api/article/${encodeURIComponent(stem)}`),
       api(`/api/images?article=${encodeURIComponent(stem)}`),
+      api(`/api/candidates?article=${encodeURIComponent(stem)}`),
     ]);
     state.images = images;
+    state.candidates = candidates;
     renderArticle(data.content);
+    renderCandidates();
     updateStatus(data.name);
   } catch(e) {
     contentEl.innerHTML = `<div class="empty-state"><div class="empty-icon">⚠️</div><div class="empty-title">加载失败</div></div>`;
   }
 }
 
-/* ===== Render Article ===== */
 function renderArticle(markdown) {
   const html = marked.parse(markdown);
   const contentEl = document.getElementById('contentArea');
   contentEl.innerHTML = `<div class="content-center fade-in"><div class="article-body" id="articleBody">${html}</div></div>`;
+  processPlaceholders();
+}
 
+function processPlaceholders() {
   const body = document.getElementById('articleBody');
-  const children = Array.from(body.children);
-  const total = children.length;
+  if (!body) return;
 
-  if (state.images.length > 0 && total > 0) {
-    const sorted = [...state.images].sort((a,b) => a.index - b.index);
-    const posMap = {};
-    sorted.forEach(img => {
-      const frac = img.index === 1 ? 0.28 : img.index === 2 ? 0.58 : 0.88;
-      posMap[img.index] = Math.min(Math.floor(total * frac), total - 1);
-    });
-    state.imagePositions = posMap;
-    insertImages(body, sorted, posMap);
+  const walker = document.createTreeWalker(body, NodeFilter.SHOW_ELEMENT);
+  const toReplace = [];
+  while (walker.nextNode()) {
+    const el = walker.currentNode;
+    if (el.tagName === 'P') {
+      const match = el.textContent.trim().match(/^\[图:([^\]]+)\]$/);
+      if (match) toReplace.push({ el, name: match[1] });
+    }
+  }
+
+  for (const { el, name } of toReplace) {
+    const fig = document.createElement('figure');
+    fig.className = 'img-placeholder';
+    fig.dataset.name = name;
+
+    const imgInfo = state.images.find(i =>
+      i.filename && i.filename.replace(/\.[^.]+$/, '') === name
+    );
+
+    if (imgInfo) {
+      fig.innerHTML = `
+        <img src="${imgInfo.url}" alt="${name}" loading="lazy">
+        <figcaption>
+          <span class="tag">待确认位置</span>
+          <span>${name}</span>
+        </figcaption>`;
+    } else {
+      fig.className = 'img-missing';
+      fig.innerHTML = `⚠️ 图片缺失：未找到「${name}」<br><small>请确认文件名或重新生成</small>`;
+    }
+
+    el.replaceWith(fig);
   }
 }
 
-function insertImages(body, images, posMap) {
-  body.querySelectorAll('.image-card').forEach(el => el.remove());
-  const children = Array.from(body.children).filter(el => !el.classList.contains('image-card'));
-  const total = children.length;
-  const sorted = [...images].sort((a,b) => posMap[b.index] - posMap[a.index]);
-  sorted.forEach(img => {
-    const pos = Math.min(posMap[img.index], total - 1);
-    const card = createImageCard(img);
-    const ref = children[pos];
-    if (ref && ref.nextSibling) body.insertBefore(card, ref.nextSibling);
-    else body.appendChild(card);
+/* ===== Right Panel: Candidates ===== */
+function renderCandidates() {
+  const grid = document.getElementById('candidatesGrid');
+  const promptEl = document.getElementById('candidatesPrompt');
+  const regenBtn = document.getElementById('btnRegenerate');
+
+  if (state.candidates.length === 0) {
+    grid.innerHTML = '<div class="candidates-empty">暂无候选图<br><small>生成配图后将出现在这里</small></div>';
+    promptEl.textContent = '暂无候选图';
+    regenBtn.style.display = 'none';
+    return;
+  }
+
+  promptEl.textContent = `共 ${state.candidates.length} 张候选图 · 拖到左侧预览区排版`;
+  regenBtn.style.display = 'block';
+
+  grid.innerHTML = state.candidates.map(c => `
+    <div class="candidate-card" draggable="true"
+         data-name="${c.name}" data-url="${c.url}"
+         ondragstart="onCandidateDragStart(event)"
+         ondragend="onCandidateDragEnd(event)">
+      <img src="${c.url}" alt="${c.name}" loading="lazy">
+      <div class="candidate-card-bar">
+        <span>${c.name}</span>
+        <button class="adopt-btn" onclick="event.stopPropagation(); adoptCandidate(this, '${c.name}')">✓ 采用</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+function adoptCandidate(btn, name) {
+  btn.classList.toggle('adopted');
+  const card = btn.closest('.candidate-card');
+  if (card) card.classList.toggle('adopted');
+}
+
+/* ===== Drag from Right to Middle ===== */
+let dragImageName = null;
+
+function onCandidateDragStart(e) {
+  dragImageName = e.currentTarget.dataset.name;
+  e.dataTransfer.effectAllowed = 'copy';
+  e.dataTransfer.setData('text/plain', dragImageName);
+}
+
+function onCandidateDragEnd(e) {
+  dragImageName = null;
+}
+
+function setupDropZone() {
+  const preview = document.getElementById('contentArea');
+
+  preview.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+    const body = document.getElementById('articleBody');
+    if (!body) return;
+
+    const children = [...body.children].filter(el => el.id !== 'dropLine');
+    let after = null;
+    for (const el of children) {
+      const r = el.getBoundingClientRect();
+      if (e.clientY > r.top + r.height / 2) after = el;
+    }
+    let line = document.getElementById('dropLine');
+    if (!line) {
+      line = document.createElement('div');
+      line.className = 'drop-line';
+      line.id = 'dropLine';
+    }
+    if (after) after.after(line);
+    else body.prepend(line);
+  });
+
+  preview.addEventListener('dragleave', (e) => {
+    if (!preview.contains(e.relatedTarget)) {
+      document.getElementById('dropLine')?.remove();
+    }
+  });
+
+  preview.addEventListener('drop', async (e) => {
+    e.preventDefault();
+    document.getElementById('dropLine')?.remove();
+    if (!dragImageName || !state.currentArticle) return;
+
+    const body = document.getElementById('articleBody');
+    if (!body) return;
+    const blocks = [...body.children].filter(el => el.id !== 'dropLine');
+    const line = document.getElementById('dropLine');
+    const afterIndex = blocks.indexOf(line?.previousElementSibling ?? null);
+
+    const res = await api('/api/writeback', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        article: state.currentArticle,
+        op: 'insert',
+        imageName: dragImageName,
+        afterBlockIndex: afterIndex,
+      }),
+    });
+
+    if (res.ok) selectArticle(state.currentArticle);
+    dragImageName = null;
   });
 }
 
-function createImageCard(img) {
-  const card = document.createElement('div');
-  card.className = 'image-card fade-in';
-  card.dataset.index = img.index;
-  const labels = {1:'开头', 2:'中段', 3:'结尾'};
-  const label = labels[img.index] || `位置${img.index}`;
-  card.innerHTML = `
-    <img src="${img.url}" alt="插图 ${img.index}" loading="lazy" onclick="window.open('${img.url}','_blank')">
-    <div class="image-card-bar">
-      <div class="image-card-label">
-        <span class="tag">插图${img.index}</span>
-        <span>${label} · 自动插入</span>
-      </div>
-      <div class="image-card-actions">
-        <button class="img-action-btn" onclick="moveImage(${img.index},-1)">↑ 上移</button>
-        <button class="img-action-btn" onclick="moveImage(${img.index},1)">↓ 下移</button>
-        <button class="img-action-btn" onclick="removeImage(${img.index})">✕</button>
-      </div>
-    </div>`;
-  return card;
-}
+/* ===== Generate Text ===== */
+async function generateText() {
+  const topic = document.getElementById('textTopic').value.trim();
+  const requirements = document.getElementById('textRequirements').value.trim();
+  const style = document.getElementById('textStyle').value;
 
-/* ===== Image Actions ===== */
-function moveImage(index, direction) {
-  const body = document.getElementById('articleBody');
-  const children = Array.from(body.children).filter(el => !el.classList.contains('image-card'));
-  const total = children.length;
-  const cur = state.imagePositions[index];
-  const next = Math.max(0, Math.min(cur + direction, total - 1));
-  if (next === cur) return;
-  state.imagePositions[index] = next;
-  insertImages(body, [...state.images].sort((a,b)=>a.index-b.index), state.imagePositions);
-}
-
-function removeImage(index) {
-  const body = document.getElementById('articleBody');
-  const card = body.querySelector(`.image-card[data-index="${index}"]`);
-  if (card) {
-    card.style.opacity = '0'; card.style.transform = 'scale(.95)'; card.style.transition = 'all .2s';
-    setTimeout(() => card.remove(), 200);
+  if (!topic) {
+    document.getElementById('textTopic').style.borderColor = '#e74c3c';
+    setTimeout(() => document.getElementById('textTopic').style.borderColor = '', 1500);
+    return;
   }
-  state.images = state.images.filter(img => img.index !== index);
+
+  const btn = document.getElementById('btnGenerateText');
+  const statusEl = document.getElementById('textStatus');
+  btn.disabled = true;
+  btn.textContent = '⏳ 生成中...';
+  statusEl.innerHTML = '<span class="spinner"></span>正在连接 DeepSeek...';
+  statusEl.className = 'console-status';
+
+  try {
+    const res = await api('/api/generate-text', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ topic, style, requirements }),
+    });
+    if (!res.ok) {
+      statusEl.innerHTML = `❌ ${res.message}`;
+      statusEl.className = 'console-status error';
+      btn.disabled = false;
+      btn.textContent = '▶ 重试';
+      return;
+    }
+    listenProgress(res.job_id, 'text');
+  } catch(e) {
+    statusEl.innerHTML = `❌ 网络错误: ${e.message}`;
+    statusEl.className = 'console-status error';
+    btn.disabled = false;
+    btn.textContent = '▶ 重试';
+  }
+}
+
+/* ===== Generate Images ===== */
+async function generateImages() {
+  const article = document.getElementById('imageArticle').value;
+  if (!article) {
+    alert('请先生成文案');
+    return;
+  }
+
+  const btn = document.getElementById('btnGenerateImages');
+  const statusEl = document.getElementById('imageStatus');
+  btn.disabled = true;
+  btn.textContent = '⏳ 生成中...';
+  statusEl.innerHTML = '<span class="spinner"></span>正在分析文章锚点...';
+  statusEl.className = 'console-status';
+
+  try {
+    const res = await api('/api/generate-images', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ article }),
+    });
+    if (!res.ok) {
+      statusEl.innerHTML = `❌ ${res.message}`;
+      statusEl.className = 'console-status error';
+      btn.disabled = false;
+      btn.textContent = '▶ 重试';
+      return;
+    }
+    listenProgress(res.job_id, 'images');
+  } catch(e) {
+    statusEl.innerHTML = `❌ 网络错误: ${e.message}`;
+    statusEl.className = 'console-status error';
+    btn.disabled = false;
+    btn.textContent = '▶ 重试';
+  }
+}
+
+async function regenerateImages() {
+  if (!state.currentArticle) return;
+  document.getElementById('imageArticle').value = state.currentArticle;
+  await generateImages();
+}
+
+/* ===== SSE Progress ===== */
+function listenProgress(jobId, type) {
+  const es = new EventSource(`/api/progress?job_id=${jobId}`);
+  const statusEl = type === 'text'
+    ? document.getElementById('textStatus')
+    : document.getElementById('imageStatus');
+  const btn = type === 'text'
+    ? document.getElementById('btnGenerateText')
+    : document.getElementById('btnGenerateImages');
+
+  es.onmessage = (e) => {
+    const msg = JSON.parse(e.data);
+
+    if (msg.type === 'step') {
+      const icon = msg.status === 'running' ? '⏳' : msg.status === 'done' ? '✅' : '❌';
+      statusEl.innerHTML = `${icon} ${msg.message}`;
+      statusEl.className = `console-status ${msg.status === 'error' ? 'error' : msg.status === 'done' ? 'success' : ''}`;
+    }
+
+    if (msg.type === 'done') {
+      es.close();
+      btn.disabled = false;
+      btn.textContent = type === 'text' ? '▶ 生成文案' : '▶ 生成配图';
+
+      if (type === 'text') {
+        statusEl.innerHTML = '✅ 文案生成完成！';
+        statusEl.className = 'console-status success';
+        refreshArticlesAndSelect(msg.filename || msg.slug);
+      } else {
+        statusEl.innerHTML = '✅ 配图生成完成！';
+        statusEl.className = 'console-status success';
+        if (state.currentArticle) selectArticle(state.currentArticle);
+      }
+    }
+
+    if (msg.type === 'error') {
+      es.close();
+      statusEl.innerHTML = `❌ ${msg.message}`;
+      statusEl.className = 'console-status error';
+      btn.disabled = false;
+      btn.textContent = '▶ 重试';
+    }
+  };
+
+  es.onerror = () => {
+    es.close();
+    statusEl.innerHTML = '❌ 连接中断，请重试';
+    statusEl.className = 'console-status error';
+    btn.disabled = false;
+    btn.textContent = '▶ 重试';
+  };
+}
+
+async function refreshArticlesAndSelect(slug) {
+  const articles = await api('/api/articles');
+  state.articles = articles;
+  renderArticleSelect();
+  updateImagePanelState();
+
+  if (slug && articles.length > 0) {
+    const match = articles.find(a => a.name === slug || a.filename.includes(slug));
+    if (match) selectArticle(match.filename);
+    else selectArticle(articles[0].filename);
+  }
+}
+
+/* ===== Status Bar ===== */
+function updateStatus(name) {
+  document.getElementById('statusFile').textContent = `📄 ${name}`;
+  document.getElementById('statusImages').textContent = state.images.length > 0 ? `🖼 ${state.images.length}张配图` : '';
+}
+
+/* ===== Theme ===== */
+function toggleTheme() {
+  state.theme = state.theme === 'light' ? 'dark' : 'light';
+  document.body.dataset.theme = state.theme;
+  document.getElementById('themeToggle').textContent = state.theme === 'light' ? '☾' : '☀';
 }
 
 /* ===== Mobile View ===== */
@@ -631,196 +857,36 @@ function closeMobile() {
   document.getElementById('mobileOverlay').classList.remove('show');
 }
 
-/* ===== Theme ===== */
-function toggleTheme() {
-  state.theme = state.theme === 'light' ? 'dark' : 'light';
-  document.body.dataset.theme = state.theme;
-  document.getElementById('themeToggle').textContent = state.theme === 'light' ? '☾' : '☀';
-}
+/* ===== Resizer ===== */
+function setupResizers() {
+  document.querySelectorAll('.resizer').forEach(resizer => {
+    resizer.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      resizer.classList.add('active');
+      const isLeft = resizer.id === 'resizerL';
+      const panel = isLeft
+        ? document.getElementById('panelLeft')
+        : document.getElementById('panelRight');
 
-/* ===== Status Bar ===== */
-function updateStatus(name) {
-  document.getElementById('statusFile').textContent = `📄 ${name}`;
-  document.getElementById('statusImages').textContent = state.images.length > 0 ? `🖼 ${state.images.length}张配图` : '';
-  document.getElementById('statusTime').textContent = new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'});
-}
+      const startX = e.clientX;
+      const startWidth = panel.offsetWidth;
 
-/* ===== Utils ===== */
-function formatTime(ts) {
-  const diff = (Date.now()/1000) - ts;
-  if (diff < 60) return '刚刚';
-  if (diff < 3600) return Math.floor(diff/60) + '分钟前';
-  if (diff < 86400) return Math.floor(diff/3600) + '小时前';
-  const d = new Date(ts*1000);
-  return `${d.getMonth()+1}/${d.getDate()}`;
-}
+      function onMove(ev) {
+        const delta = isLeft ? ev.clientX - startX : startX - ev.clientX;
+        const newWidth = Math.max(200, Math.min(500, startWidth + delta));
+        panel.style.width = newWidth + 'px';
+      }
 
-/* =====================================================
-   ✨ 生成面板逻辑
-   ===================================================== */
-function openGenPanel() {
-  document.getElementById('genOverlay').classList.add('show');
-  resetGenPanel();
-  setTimeout(() => document.getElementById('genTopic').focus(), 350);
-}
+      function onUp() {
+        resizer.classList.remove('active');
+        document.removeEventListener('mousemove', onMove);
+        document.removeEventListener('mouseup', onUp);
+      }
 
-function closeGenPanel() {
-  document.getElementById('genOverlay').classList.remove('show');
-}
-
-function handleOverlayClick(e) {
-  if (e.target === document.getElementById('genOverlay')) closeGenPanel();
-}
-
-function resetGenPanel() {
-  document.getElementById('genForm').style.display = 'block';
-  document.getElementById('genProgressArea').style.display = 'none';
-  document.getElementById('genDoneArea').style.display = 'none';
-  document.getElementById('genFooter').style.display = 'none';
-  document.getElementById('genSubmit').disabled = false;
-  document.getElementById('genSubmit').textContent = '✨ 开始生成';
-  document.getElementById('genSteps').innerHTML = '';
-  const sb = document.getElementById('streamBox');
-  sb.textContent = '';
-  sb.classList.remove('active');
-  if (typeof _typerRaf !== 'undefined' && _typerRaf) cancelAnimationFrame(_typerRaf);
-}
-
-async function startGeneration() {
-  const topic = document.getElementById('genTopic').value.trim();
-  const style = document.getElementById('genStyle').value.trim();
-
-  if (!topic) {
-    document.getElementById('genTopic').focus();
-    document.getElementById('genTopic').style.borderColor = 'var(--accent)';
-    setTimeout(() => document.getElementById('genTopic').style.borderColor = '', 1500);
-    return;
-  }
-
-  // 切换到进度视图
-  document.getElementById('genForm').style.display = 'none';
-  document.getElementById('genProgressArea').style.display = 'block';
-  document.getElementById('genSubmit').disabled = true;
-
-  // 启动生成任务
-  let jobId;
-  try {
-    const res = await api('/api/generate-article', {
-      method: 'POST',
-      headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({topic, style}),
+      document.addEventListener('mousemove', onMove);
+      document.addEventListener('mouseup', onUp);
     });
-    if (!res.ok) {
-      showGenError(res.message || '启动失败');
-      return;
-    }
-    jobId = res.job_id;
-  } catch(e) {
-    showGenError('网络错误: ' + e.message);
-    return;
-  }
-
-  // SSE 监听进度
-  const es = new EventSource(`/api/generate-progress/${jobId}`);
-  const stepsEl = document.getElementById('genSteps');
-
-  const streamBox = document.getElementById('streamBox');
-  let _typerRaf = null;
-  let _typerBuf = "";
-  let _typerIdx = 0;
-
-  function startTypewriter(text) {
-    _typerBuf = text;
-    _typerIdx = 0;
-    streamBox.textContent = "";
-    streamBox.classList.add('active');
-    if (_typerRaf) cancelAnimationFrame(_typerRaf);
-
-    const CHARS_PER_FRAME = 6; // ~每帧6字符，16ms/帧 ≈ 375字/秒，2500字约6秒播完
-    function tick() {
-      if (_typerIdx >= _typerBuf.length) return;
-      const end = Math.min(_typerIdx + CHARS_PER_FRAME, _typerBuf.length);
-      streamBox.textContent += _typerBuf.slice(_typerIdx, end);
-      streamBox.scrollTop = streamBox.scrollHeight;
-      _typerIdx = end;
-      _typerRaf = requestAnimationFrame(tick);
-    }
-    _typerRaf = requestAnimationFrame(tick);
-  }
-
-  es.onmessage = (e) => {
-    const msg = JSON.parse(e.data);
-
-    // Claude CLI 实际上是缓冲后一次性输出，收到时启动打字机动画
-    if (msg.type === 'stream') {
-      // 暂存内容，等 step1 done 后统一触发打字机（保证顺序）
-      _typerBuf += msg.content;
-      return;
-    }
-
-    if (msg.type === 'step') {
-      // step1 完成：启动打字机，把文章内容在等图片期间展示给用户看
-      if (msg.step === 1 && msg.status === 'done' && _typerBuf) {
-        startTypewriter(_typerBuf);
-      }
-      // 找或创建步骤元素
-      let stepEl = stepsEl.querySelector(`[data-step="${msg.step}"]`);
-      if (!stepEl) {
-        stepEl = document.createElement('div');
-        stepEl.className = 'step-item';
-        stepEl.dataset.step = msg.step;
-        stepEl.innerHTML = `<div class="step-icon"></div><div class="step-text"></div>`;
-        stepsEl.appendChild(stepEl);
-      }
-      stepEl.className = `step-item ${msg.status}`;
-      stepEl.querySelector('.step-icon').textContent =
-        msg.status === 'running' ? '⏳' : msg.status === 'done' ? '✅' : '❌';
-      stepEl.querySelector('.step-text').textContent = msg.message;
-    }
-
-    if (msg.type === 'done') {
-      es.close();
-      // 停止打字机，收起 stream-box
-      if (_typerRaf) cancelAnimationFrame(_typerRaf);
-      streamBox.classList.remove('active');
-      // 刷新文章列表并跳转
-      setTimeout(async () => {
-        const articles = await api('/api/articles');
-        state.articles = articles;
-        renderArticleList();
-        if (msg.filename) selectArticle(msg.filename);
-
-        document.getElementById('genDoneArea').style.display = 'block';
-        document.getElementById('genDoneMsg').innerHTML =
-          `🎉 生成完成！<br><span style="color:var(--text-secondary);font-size:13px">已自动跳转到新文章预览</span>`;
-        document.getElementById('genFooter').style.display = 'block';
-        document.getElementById('genProgressArea').style.display = 'block';
-      }, 500);
-    }
-
-    if (msg.type === 'error') {
-      es.close();
-      showGenError(msg.message);
-    }
-  };
-
-  es.onerror = () => {
-    es.close();
-    showGenError('连接中断，请重试');
-  };
-}
-
-function showGenError(msg) {
-  const stepsEl = document.getElementById('genSteps');
-  const errEl = document.createElement('div');
-  errEl.className = 'step-item error';
-  errEl.innerHTML = `<div class="step-icon">❌</div><div class="step-text">${msg}</div>`;
-  stepsEl.appendChild(errEl);
-  document.getElementById('genProgressArea').style.display = 'block';
-  // 允许重试
-  document.getElementById('genForm').style.display = 'block';
-  document.getElementById('genSubmit').disabled = false;
-  document.getElementById('genSubmit').textContent = '重新尝试';
+  });
 }
 
 /* ===== Event Bindings ===== */
@@ -837,12 +903,16 @@ document.getElementById('phoneClose').addEventListener('click', closeMobile);
 document.getElementById('mobileOverlay').addEventListener('click', e => {
   if (e.target === e.currentTarget) closeMobile();
 });
-// Enter 键提交（Shift+Enter 换行）
-document.getElementById('genTopic').addEventListener('keydown', e => {
-  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); startGeneration(); }
+document.getElementById('imageArticle').addEventListener('change', function() {
+  if (this.value) selectArticle(this.value);
+});
+document.getElementById('textTopic').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); generateText(); }
 });
 
 /* ===== Start ===== */
+setupResizers();
+setupDropZone();
 init();
 </script>
 </body>
