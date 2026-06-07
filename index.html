@@ -732,14 +732,18 @@ function setupDropZone() {
 
   preview.addEventListener('drop', async (e) => {
     e.preventDefault();
-    document.getElementById('dropLine')?.remove();
     if (!dragImageName || !state.currentArticle) return;
 
     const body = document.getElementById('articleBody');
     if (!body) return;
-    const blocks = [...body.children].filter(el => el.id !== 'dropLine');
+
+    // Calculate drop position BEFORE removing the line
     const line = document.getElementById('dropLine');
+    const blocks = [...body.children].filter(el => el.id !== 'dropLine');
     const afterIndex = blocks.indexOf(line?.previousElementSibling ?? null);
+
+    // Now remove the drop line
+    line?.remove();
 
     const res = await api('/api/writeback', {
       method: 'POST',
