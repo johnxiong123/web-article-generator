@@ -804,8 +804,8 @@ function processPlaceholders() {
     }
   }
 
-  // Add insert buttons
-  refreshInsertButtons();
+  // "+" buttons only in preview mode — they're for inserting at specific positions
+  // (keeping them in preview since edit mode is raw textarea)
 }
 
 /* ===== Right Panel: Candidates ===== */
@@ -1224,9 +1224,13 @@ document.getElementById('textTopic').addEventListener('keydown', e => {
 
 /* ===== Edit Mode: insert [图:xxx] into textarea ===== */
 let _pickerIsEditMode = false;
+let _savedCursorPos = 0;
 
 function openPickerForEdit() {
   _pickerIsEditMode = true;
+  // Save cursor position BEFORE opening picker (textarea loses focus)
+  const ta = document.getElementById('editTextarea');
+  _savedCursorPos = ta ? ta.selectionStart : 0;
   openPicker(-1);
 }
 
@@ -1235,12 +1239,11 @@ function insertImageToTextarea(imageName) {
   const ta = document.getElementById('editTextarea');
   if (!ta) return;
 
-  const marker = `\n\n[图:${imageName}]`;
-  const start = ta.selectionStart;
-  const end = ta.selectionEnd;
+  const marker = `\n\n[图:${imageName}]\n\n`;
+  const pos = _savedCursorPos;
   const text = ta.value;
-  ta.value = text.substring(0, start) + marker + text.substring(end);
-  ta.selectionStart = ta.selectionEnd = start + marker.length;
+  ta.value = text.substring(0, pos) + marker + text.substring(pos);
+  ta.selectionStart = ta.selectionEnd = pos + marker.length;
   ta.focus();
   state.editDirty = true;
 }
