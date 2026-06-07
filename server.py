@@ -134,7 +134,7 @@ def api_articles():
     result = []
     for f in sorted(ARTICLES.glob("*.md"), key=lambda p: p.stat().st_mtime, reverse=True):
         img_dir = get_article_image_dir(f.stem)
-        img_count = len(list(img_dir.glob("*.jpg"))) if img_dir.exists() else 0
+        img_count = len(list(img_dir.glob("*.jpg")) + list(img_dir.glob("*.png"))) if img_dir.exists() else 0
         result.append({
             "filename": f.name,
             "name": f.stem,
@@ -193,7 +193,7 @@ def api_images():
         return jsonify([])
 
     result = []
-    for f in sorted(img_dir.glob("*.jpg")):
+    for f in sorted(list(img_dir.glob("*.jpg")) + list(img_dir.glob("*.png"))):
         m = re.search(r'_(\d+)_', f.name)
         idx = int(m.group(1)) if m else len(result) + 1
         # URL path relative to /images/
