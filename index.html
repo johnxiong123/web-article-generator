@@ -696,16 +696,20 @@ function renderCandidates() {
 
   grid.innerHTML = state.candidates.map(c => `
     <div class="candidate-card" draggable="true"
-         data-name="${c.name}" data-url="${c.url}"
-         ondragstart="onCandidateDragStart(event)"
-         ondragend="onCandidateDragEnd(event)">
-      <img src="${c.url}" alt="${c.name}" loading="lazy">
+         data-name="${c.name}" data-url="${c.url}">
+      <img src="${c.url}" alt="${c.name}" loading="lazy" draggable="false">
       <div class="candidate-card-bar">
         <span>${c.name}</span>
         <button class="adopt-btn" onclick="event.stopPropagation(); adoptCandidate(this, '${c.name}')">✓ 采用</button>
       </div>
     </div>
   `).join('');
+
+  // Bind drag events via JS (more reliable than inline attributes)
+  grid.querySelectorAll('.candidate-card').forEach(card => {
+    card.addEventListener('dragstart', onCandidateDragStart);
+    card.addEventListener('dragend', onCandidateDragEnd);
+  });
 }
 
 function adoptCandidate(btn, name) {
@@ -758,19 +762,18 @@ let dragImageName = null;
 let _dropLine = null;
 
 function onCandidateDragStart(e) {
-  dragImageName = e.currentTarget.dataset.name;
+  dragImageName = this.dataset.name;
   e.dataTransfer.effectAllowed = 'copy';
   e.dataTransfer.setData('text/plain', dragImageName);
-  console.log('🖱️ dragstart:', dragImageName);
-  // Visual feedback on the card
-  e.currentTarget.style.opacity = '0.5';
+  console.log('🖱️ dragstart:', dragImageName, 'from', this);
+  this.style.opacity = '0.5';
 }
 
 function onCandidateDragEnd(e) {
-  e.currentTarget.style.opacity = '1';
+  this.style.opacity = '1';
   if (_dropLine) { _dropLine.remove(); _dropLine = null; }
-  dragImageName = null;
   console.log('🖱️ dragend');
+  dragImageName = null;
 }
 
 function _getOrCreateDropLine() {
