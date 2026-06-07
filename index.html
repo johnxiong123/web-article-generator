@@ -224,26 +224,35 @@ body {
 .article-body th { background:var(--bg); font-weight:600; }
 .article-body a { color:var(--accent); }
 
-/* ===== Image in article (preview mode) ===== */
+/* ===== Image in article (clean in preview, editable in edit mode) ===== */
 .image-card {
-  margin: 24px 0;
+  margin: 24px auto;
+  text-align: center;
+}
+.image-card img {
+  max-width: 100%;
+  border-radius: 8px;
+  display: block;
+  margin: 0 auto;
+}
+
+/* In edit mode, add hover controls */
+.edit-mode .image-card {
   border-radius: var(--radius);
   overflow: hidden;
   background: var(--card-bg);
   box-shadow: var(--shadow);
   border: 1px solid var(--border);
-  transition: box-shadow .2s;
   position: relative;
 }
-.image-card:hover { box-shadow: 0 4px 16px rgba(0,0,0,.1); }
-.image-card img { width:100%; display:block; }
-.image-card-bar {
+.edit-mode .image-card img { border-radius: 0; }
+.edit-mode .image-card-bar {
   display: flex; align-items: center; justify-content: space-between;
   padding: 8px 14px; font-size: 12px; color: var(--text-secondary);
   background: var(--bg);
   opacity: 0; transition: opacity .15s;
 }
-.image-card:hover .image-card-bar { opacity: 1; }
+.edit-mode .image-card:hover .image-card-bar { opacity: 1; }
 .image-card-bar .img-label { display: flex; align-items: center; gap: 6px; }
 .image-card-bar .img-label .dot {
   width: 8px; height: 8px; border-radius: 50%;
@@ -258,14 +267,13 @@ body {
 .img-action-btn:hover { border-color: var(--accent); color: var(--accent); }
 .img-action-btn.danger:hover { border-color: #e74c3c; color: #e74c3c; }
 
-/* Missing image warning (keep red alert) */
+/* Missing image warning */
 .img-missing {
   margin: 16px 0; padding: 14px;
   border: 2px dashed #e74c3c;
   background: #fdecea; color: #c0392b;
   border-radius: var(--radius);
   text-align: center; font-size: 14px;
-  position: relative;
 }
 [data-theme="dark"] .img-missing {
   background: rgba(231,76,60,.1);
@@ -386,12 +394,17 @@ body {
 
 /* ===== Print (PDF export) ===== */
 @media print {
+  @page { margin: 20mm; size: A4; }
   .topbar, .panel-left, .panel-right, .resizer, .statusbar, .export-bar { display:none !important; }
-  .panel-center { overflow:visible !important; }
-  .content-scroll { padding:0 !important; }
-  .article-body { font-size:14px; line-height:1.8; }
-  .img-placeholder { border:1px dashed #999; background:#fff; break-inside:avoid; }
-  body { background:#fff; }
+  .panel-center { overflow:visible !important; display:block !important; width:100% !important; }
+  .content-scroll { padding:0 !important; overflow:visible !important; }
+  .content-center { max-width:100% !important; }
+  .article-body { font-size:13px; line-height:1.7; }
+  .image-card { break-inside:avoid; margin:16px 0; }
+  .image-card img { max-width:100%; }
+  .img-missing { break-inside:avoid; }
+  h2, h3 { break-after:avoid; }
+  body { background:#fff !important; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
 }
 
 /* ===== Export Toolbar ===== */
@@ -729,31 +742,16 @@ function processPlaceholders() {
     );
 
     if (imgInfo) {
-      const card = document.createElement('div');
-      card.className = 'image-card fade-in';
-      card.dataset.name = name;
-      const imgIdx = imgInfo.index || 0;
-      card.innerHTML = `
-        <img src="${imgInfo.url}" alt="${name}" loading="lazy" onclick="window.open('${imgInfo.url}','_blank')">
-        <div class="image-card-bar">
-          <div class="img-label">
-            <span class="dot"></span>
-            <span>${name}</span>
-          </div>
-          <div class="image-card-actions">
-            <button class="img-action-btn" onclick="moveImageUp('${name}')">↑ 上移</button>
-            <button class="img-action-btn" onclick="moveImageDown('${name}')">↓ 下移</button>
-            <button class="img-action-btn danger" onclick="removePlaceholder('${name}')">✕ 删除</button>
-          </div>
-        </div>`;
-      el.replaceWith(card);
+      // Clean image in preview mode — no card, no toolbar
+      const wrapper = document.createElement('div');
+      wrapper.className = 'image-card fade-in';
+      wrapper.innerHTML = `<img src="${imgInfo.url}" alt="${name}" loading="lazy">`;
+      el.replaceWith(wrapper);
     } else {
       const missing = document.createElement('div');
       missing.className = 'img-missing';
       missing.dataset.name = name;
-      missing.innerHTML = `⚠️ 图片缺失：未找到「${name}」<br><small>请确认文件名或重新生成</small>
-        <button class="img-action-btn danger" onclick="removePlaceholder('${name}')" style="margin-top:6px;">✕ 从文章中删除</button>
-        <button class="img-action-btn" onclick="rescanImages()" style="margin-top:6px;margin-left:4px;">🔍 重新扫描</button>`;
+      missing.innerHTML = `⚠️ 图片缺失：未找到「${name}」<br><small>请确认文件名，或切换到编辑模式修改 [图:${name}] 标记</small>`;
       el.replaceWith(missing);
     }
   }
@@ -1360,12 +1358,23 @@ async function exportPNG() {
   btn.disabled = true;
 
   try {
-    const canvas = await html2canvas(body, {
+    // Create a clean clone on white background for proper capture
+    const clone = body.cloneNode(true);
+    const wrapper = document.createElement('div');
+    wrapper.style.cssText = 'position:fixed;left:-9999px;top:0;width:800px;padding:40px;background:#ffffff;';
+    wrapper.appendChild(clone);
+    document.body.appendChild(wrapper);
+
+    const canvas = await html2canvas(clone, {
       backgroundColor: '#ffffff',
       scale: 2,
       useCORS: true,
       allowTaint: true,
+      logging: false,
     });
+
+    wrapper.remove();
+
     canvas.toBlob(blob => {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
