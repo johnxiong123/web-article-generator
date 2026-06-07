@@ -143,6 +143,11 @@ def api_article(name):
 
     content = path.read_text(encoding="utf-8")
 
+    # ?raw=1 返回原文（编辑模式用）
+    if request.args.get("raw") == "1":
+        orig = path.read_text(encoding="utf-8")
+        return jsonify({"name": path.stem, "content": orig})
+
     # 剥离内嵌图片 Markdown（图片由前端 JS 从 /api/images 注入，避免重复）
     content = re.sub(
         r'\n?!\[[^\]]*\]\([^)]+\.(?:jpg|jpeg|png|gif|webp)\)\n?',
@@ -720,9 +725,10 @@ def api_writeback():
     op = data.get("op", "insert")
     image_name = data.get("imageName", "").strip()
     after_index = data.get("afterBlockIndex", 0)
+    raw_content = data.get("rawContent", "")
 
-    if not article or not image_name:
-        return jsonify({"ok": False, "message": "缺少参数"}), 400
+    if not article:
+        return jsonify({"ok": False, "message": "缺少文章参数"}), 400
 
     # 定位文章文件
     article_path = None
@@ -741,6 +747,14 @@ def api_writeback():
     stamp = int(time.time() * 1000)
     snap_path = snap_dir / f"{article_path.stem}.{stamp}.snapshot.md"
     snap_path.write_text(original, encoding="utf-8")
+
+    # Raw content save (direct write)
+    if op == "raw":
+        article_path.write_text(raw_content, encoding="utf-8")
+        return jsonify({"ok": True, "snapshot": snap_path.name})
+
+    if not image_name:
+        return jsonify({"ok": False, "message": "缺少 imageName 参数"}), 400
 
     # 按空行切块
     blocks = [b.strip() for b in original.split("\n\n") if b.strip()]

@@ -359,6 +359,32 @@ body {
   transition: all .15s;
 }
 .export-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+/* ===== Edit Mode ===== */
+#editTextarea {
+  width: 100%; min-height: calc(100vh - 200px);
+  padding: 40px 48px; border: none; outline: none;
+  background: var(--bg); color: var(--text);
+  font-family: var(--font-body); font-size: 15px;
+  line-height: 1.9; resize: none;
+}
+.edit-actions {
+  display: flex; gap: 10px; padding: 12px 48px 40px;
+}
+.save-btn { width: auto; padding: 10px 24px; }
+
+/* Delete button on image placeholders */
+.img-placeholder .img-delete-btn {
+  position: absolute; top: 6px; right: 8px;
+  width: 24px; height: 24px; border-radius: 50%;
+  border: 1px solid #e74c3c; background: #fff;
+  color: #e74c3c; font-size: 12px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: all .15s;
+}
+.img-placeholder .img-delete-btn:hover {
+  background: #e74c3c; color: #fff;
+}
 </style>
 </head>
 <body data-theme="light">
@@ -372,6 +398,9 @@ body {
     <div class="topbar-center">
       <button class="view-btn active" data-view="desktop">桌面</button>
       <button class="view-btn" data-view="mobile">手机模拟</button>
+      <span style="color:var(--border);margin:0 2px;">|</span>
+      <button class="view-btn active" id="btnPreview" onclick="switchMode('preview')">👁 预览</button>
+      <button class="view-btn" id="btnEdit" onclick="switchMode('edit')">✏️ 编辑</button>
     </div>
     <div class="topbar-right">
       <button class="theme-toggle" id="themeToggle" title="切换暗色调">☾</button>
@@ -444,12 +473,21 @@ body {
     <!-- Resizer L-M -->
     <div class="resizer" id="resizerL"></div>
 
-    <!-- Middle: Preview -->
+    <!-- Middle: Preview / Edit -->
     <main class="panel panel-center" id="panelCenter">
       <div class="export-bar" id="exportBar" style="display:none">
         <button class="export-btn" onclick="exportPDF()" title="打印为 PDF">🖨️ 导出 PDF</button>
         <button class="export-btn" onclick="exportPNG()" title="导出为图片">🖼️ 导出 PNG</button>
       </div>
+      <!-- Edit Mode (hidden by default) -->
+      <div class="content-scroll" id="editArea" style="display:none">
+        <textarea id="editTextarea" spellcheck="false"></textarea>
+        <div class="edit-actions">
+          <button class="console-btn save-btn" onclick="saveEdit()">💾 保存并预览</button>
+          <button class="console-btn secondary" onclick="switchMode('preview')">取消</button>
+        </div>
+      </div>
+      <!-- Preview Mode -->
       <div class="content-scroll" id="contentArea">
         <div class="empty-state">
           <div class="empty-icon">📝</div>
@@ -597,13 +635,15 @@ function processPlaceholders() {
     if (imgInfo) {
       fig.innerHTML = `
         <img src="${imgInfo.url}" alt="${name}" loading="lazy">
+        <button class="img-delete-btn" onclick="removePlaceholder('${name}')" title="从文章中删除此图">✕</button>
         <figcaption>
           <span class="tag">待确认位置</span>
           <span>${name}</span>
         </figcaption>`;
     } else {
       fig.className = 'img-missing';
-      fig.innerHTML = `⚠️ 图片缺失：未找到「${name}」<br><small>请确认文件名或重新生成</small>`;
+      fig.innerHTML = `⚠️ 图片缺失：未找到「${name}」<br><small>请确认文件名或重新生成</small>
+        <button class="img-delete-btn" onclick="removePlaceholder('${name}')" title="从文章中删除此占位">✕</button>`;
     }
 
     el.replaceWith(fig);
@@ -941,6 +981,101 @@ document.getElementById('imageArticle').addEventListener('change', function() {
 document.getElementById('textTopic').addEventListener('keydown', e => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); generateText(); }
 });
+
+/* ===== Edit / Preview Mode ===== */
+let currentMode = 'preview';
+let rawMarkdown = '';
+
+function switchMode(mode) {
+  currentMode = mode;
+  const editArea = document.getElementById('editArea');
+  const contentArea = document.getElementById('contentArea');
+  const exportBar = document.getElementById('exportBar');
+  const btnPreview = document.getElementById('btnPreview');
+  const btnEdit = document.getElementById('btnEdit');
+
+  if (mode === 'edit') {
+    editArea.style.display = 'block';
+    contentArea.style.display = 'none';
+    exportBar.style.display = 'none';
+    btnPreview.classList.remove('active');
+    btnEdit.classList.add('active');
+    // Load current raw markdown into textarea
+    if (state.currentArticle) loadRawMarkdown();
+  } else {
+    editArea.style.display = 'none';
+    contentArea.style.display = '';
+    if (state.currentArticle) exportBar.style.display = 'flex';
+    btnPreview.classList.add('active');
+    btnEdit.classList.remove('active');
+    // Re-render preview
+    if (state.currentArticle) selectArticle(state.currentArticle);
+  }
+}
+
+async function loadRawMarkdown() {
+  if (!state.currentArticle) return;
+  try {
+    const stem = state.currentArticle.replace(/\.md$/, '');
+    const res = await fetch(`/api/article/${encodeURIComponent(stem)}?raw=1`);
+    const json = await res.json();
+    rawMarkdown = json.content || '';
+    document.getElementById('editTextarea').value = rawMarkdown;
+  } catch(e) {
+    document.getElementById('editTextarea').value = '# 加载失败';
+  }
+}
+
+async function saveEdit() {
+  const newText = document.getElementById('editTextarea').value;
+  if (!state.currentArticle || !newText.trim()) return;
+
+  const stem = state.currentArticle.replace(/\.md$/, '');
+  try {
+    const res = await api('/api/writeback', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        article: stem,
+        op: 'raw',
+        imageName: '',
+        afterBlockIndex: 0,
+        rawContent: newText,
+      }),
+    });
+    if (res.ok) {
+      rawMarkdown = newText;
+      switchMode('preview');
+    } else {
+      alert('保存失败: ' + (res.message || '未知错误'));
+    }
+  } catch(e) {
+    alert('保存失败: ' + e.message);
+  }
+}
+
+async function removePlaceholder(name) {
+  if (!state.currentArticle) return;
+  if (!confirm(`确定要从文章中删除 [图:${name}] 吗？`)) return;
+
+  const stem = state.currentArticle.replace(/\.md$/, '');
+  try {
+    const res = await api('/api/writeback', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        article: stem,
+        op: 'remove',
+        imageName: name,
+      }),
+    });
+    if (res.ok) {
+      selectArticle(state.currentArticle);
+    }
+  } catch(e) {
+    alert('删除失败: ' + e.message);
+  }
+}
 
 /* ===== Export ===== */
 function exportPDF() {
