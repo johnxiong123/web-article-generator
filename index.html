@@ -208,6 +208,11 @@ body {
   text-align: center;
   position: relative;
 }
+[data-theme="dark"] .img-placeholder {
+  background: rgba(240,180,0,.1);
+  border-color: rgba(240,180,0,.5);
+}
+[data-theme="dark"] .img-placeholder figcaption { color: #f0b400; }
 .img-placeholder img { max-width:100%; border-radius:6px; }
 .img-placeholder figcaption {
   color: #b8860b; font-size: 13px; margin-top: 6px;
@@ -227,11 +232,12 @@ body {
 
 /* Drop zone indicator */
 .drop-line {
-  height: 3px; background: var(--accent);
-  margin: 8px 0; border-radius: 2px;
+  height: 6px; background: var(--accent);
+  margin: 6px 0; border-radius: 3px;
   animation: dropPulse .8s ease-in-out infinite;
+  box-shadow: 0 0 12px rgba(91,127,255,.5);
 }
-@keyframes dropPulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+@keyframes dropPulse { 0%,100%{opacity:1; transform:scaleY(1);} 50%{opacity:.6; transform:scaleY(1.8);} }
 
 /* ===== Candidates (Right Panel) ===== */
 .candidates-header { margin-bottom: 14px; }
@@ -373,6 +379,23 @@ body {
 }
 .save-btn { width: auto; padding: 10px 24px; }
 
+/* Article delete button */
+.article-delete-btn {
+  background: none; border: 1px solid #e74c3c; color: #e74c3c;
+  padding: 2px 8px; border-radius: 10px; font-size: 11px;
+  cursor: pointer; margin-left: 8px; transition: all .15s;
+}
+.article-delete-btn:hover { background: #e74c3c; color: #fff; }
+
+/* Rescan button for missing images */
+.rescan-btn {
+  margin-top: 6px; padding: 3px 10px;
+  border: 1px solid var(--border); border-radius: 12px;
+  background: var(--card-bg); color: var(--accent);
+  font-size: 11px; cursor: pointer; font-family: var(--font-body);
+}
+.rescan-btn:hover { border-color: var(--accent); }
+
 /* Delete button on image placeholders */
 .img-placeholder .img-delete-btn {
   position: absolute; top: 6px; right: 8px;
@@ -478,6 +501,7 @@ body {
       <div class="export-bar" id="exportBar" style="display:none">
         <button class="export-btn" onclick="exportPDF()" title="打印为 PDF">🖨️ 导出 PDF</button>
         <button class="export-btn" onclick="exportPNG()" title="导出为图片">🖼️ 导出 PNG</button>
+        <button class="export-btn article-delete-btn" onclick="deleteArticle()" title="删除文章（快照会保留）">🗑️ 删除</button>
       </div>
       <!-- Edit Mode (hidden by default) -->
       <div class="content-scroll" id="editArea" style="display:none">
@@ -519,7 +543,7 @@ body {
   <div class="statusbar">
     <span id="statusFile">未选择文章</span>
     <span id="statusImages"></span>
-    <span id="statusRefresh">⟳ 自动刷新: ON</span>
+    <span id="statusRefresh">💡 提示：编辑完记得保存 · 右侧候选图可拖入排版</span>
   </div>
 </div>
 
@@ -540,6 +564,9 @@ const state = {
   candidates: [],
   currentArticle: null,
   theme: 'light',
+  isGenerating: false,      // guard against double-click
+  editDirty: false,          // unsaved changes in edit mode
+  adoptedCandidates: {},     // track adopted candidates { name: true }
 };
 
 /* ===== API ===== */
@@ -643,7 +670,8 @@ function processPlaceholders() {
     } else {
       fig.className = 'img-missing';
       fig.innerHTML = `⚠️ 图片缺失：未找到「${name}」<br><small>请确认文件名或重新生成</small>
-        <button class="img-delete-btn" onclick="removePlaceholder('${name}')" title="从文章中删除此占位">✕</button>`;
+        <button class="img-delete-btn" onclick="removePlaceholder('${name}')" title="从文章中删除此占位">✕</button>
+        <br><button class="rescan-btn" onclick="rescanImages()">🔍 重新扫描图片</button>`;
     }
 
     el.replaceWith(fig);
@@ -684,6 +712,45 @@ function adoptCandidate(btn, name) {
   btn.classList.toggle('adopted');
   const card = btn.closest('.candidate-card');
   if (card) card.classList.toggle('adopted');
+  // Track adopted state for drag prioritization
+  if (btn.classList.contains('adopted')) {
+    state.adoptedCandidates[name] = true;
+  } else {
+    delete state.adoptedCandidates[name];
+  }
+}
+
+async function rescanImages() {
+  if (!state.currentArticle) return;
+  const stem = state.currentArticle.replace(/\.md$/, '');
+  const images = await api(`/api/images?article=${encodeURIComponent(stem)}`);
+  state.images = images;
+  selectArticle(state.currentArticle);
+}
+
+async function deleteArticle() {
+  if (!state.currentArticle) return;
+  if (!confirm(`确定要删除「${state.currentArticle}」吗？\n\n删除前会自动保存快照，可在 snapshots 目录找回。`)) return;
+
+  const stem = state.currentArticle.replace(/\.md$/, '');
+  try {
+    const res = await api(`/api/article/${encodeURIComponent(stem)}`, { method: 'DELETE' });
+    if (res.ok) {
+      state.currentArticle = null;
+      state.images = [];
+      state.candidates = [];
+      document.getElementById('contentArea').innerHTML = `<div class="empty-state"><div class="empty-icon">🗑️</div><div class="empty-title">文章已删除</div><div class="empty-desc">快照已保存至 snapshots 目录</div></div>`;
+      document.getElementById('exportBar').style.display = 'none';
+      document.getElementById('candidatesGrid').innerHTML = '<div class="candidates-empty">暂无候选图</div>';
+      const articles = await api('/api/articles');
+      state.articles = articles;
+      renderArticleSelect();
+      updateImagePanelState();
+      updateStatus('');
+    }
+  } catch(e) {
+    alert('删除失败: ' + e.message);
+  }
 }
 
 /* ===== Drag from Right to Middle ===== */
@@ -763,6 +830,10 @@ function setupDropZone() {
 
 /* ===== Generate Text ===== */
 async function generateText() {
+  // Guard: prevent double-click
+  if (state.isGenerating) return;
+  state.isGenerating = true;
+
   const topic = document.getElementById('textTopic').value.trim();
   const requirements = document.getElementById('textRequirements').value.trim();
   const style = document.getElementById('textStyle').value;
@@ -770,6 +841,7 @@ async function generateText() {
   if (!topic) {
     document.getElementById('textTopic').style.borderColor = '#e74c3c';
     setTimeout(() => document.getElementById('textTopic').style.borderColor = '', 1500);
+    state.isGenerating = false;
     return;
   }
 
@@ -804,9 +876,13 @@ async function generateText() {
 
 /* ===== Generate Images ===== */
 async function generateImages() {
+  if (state.isGenerating) return;
+  state.isGenerating = true;
+
   const article = document.getElementById('imageArticle').value;
   if (!article) {
     alert('请先生成文案');
+    state.isGenerating = false;
     return;
   }
 
@@ -866,12 +942,16 @@ function listenProgress(jobId, type) {
 
     if (msg.type === 'done') {
       es.close();
+      state.isGenerating = false;
       btn.disabled = false;
       btn.textContent = type === 'text' ? '▶ 生成文案' : '▶ 生成配图';
 
       if (type === 'text') {
         statusEl.innerHTML = '✅ 文案生成完成！';
         statusEl.className = 'console-status success';
+        // Clear form after success
+        document.getElementById('textTopic').value = '';
+        document.getElementById('textRequirements').value = '';
         refreshArticlesAndSelect(msg.filename || msg.slug);
       } else {
         statusEl.innerHTML = '✅ 配图生成完成！';
@@ -882,6 +962,7 @@ function listenProgress(jobId, type) {
 
     if (msg.type === 'error') {
       es.close();
+      state.isGenerating = false;
       statusEl.innerHTML = `❌ ${msg.message}`;
       statusEl.className = 'console-status error';
       btn.disabled = false;
@@ -891,6 +972,7 @@ function listenProgress(jobId, type) {
 
   es.onerror = () => {
     es.close();
+    state.isGenerating = false;
     statusEl.innerHTML = '❌ 连接中断，请重试';
     statusEl.className = 'console-status error';
     btn.disabled = false;
@@ -913,7 +995,7 @@ async function refreshArticlesAndSelect(slug) {
 
 /* ===== Status Bar ===== */
 function updateStatus(name) {
-  document.getElementById('statusFile').textContent = `📄 ${name}`;
+  document.getElementById('statusFile').textContent = name ? `📄 ${name}` : '未选择文章';
   document.getElementById('statusImages').textContent = state.images.length > 0 ? `🖼 ${state.images.length}张配图` : '';
 }
 
@@ -991,7 +1073,13 @@ let currentMode = 'preview';
 let rawMarkdown = '';
 
 function switchMode(mode) {
+  // Unsaved changes guard
+  if (mode === 'preview' && currentMode === 'edit' && state.editDirty) {
+    if (!confirm('你有未保存的修改，确定放弃并切换到预览吗？')) return;
+  }
+
   currentMode = mode;
+  state.editDirty = false;
   const editArea = document.getElementById('editArea');
   const contentArea = document.getElementById('contentArea');
   const exportBar = document.getElementById('exportBar');
@@ -1004,7 +1092,6 @@ function switchMode(mode) {
     exportBar.style.display = 'none';
     btnPreview.classList.remove('active');
     btnEdit.classList.add('active');
-    // Load current raw markdown into textarea
     if (state.currentArticle) loadRawMarkdown();
   } else {
     editArea.style.display = 'none';
@@ -1012,7 +1099,6 @@ function switchMode(mode) {
     if (state.currentArticle) exportBar.style.display = 'flex';
     btnPreview.classList.add('active');
     btnEdit.classList.remove('active');
-    // Re-render preview
     if (state.currentArticle) selectArticle(state.currentArticle);
   }
 }
@@ -1049,6 +1135,7 @@ async function saveEdit() {
     });
     if (res.ok) {
       rawMarkdown = newText;
+      state.editDirty = false;
       switchMode('preview');
     } else {
       alert('保存失败: ' + (res.message || '未知错误'));
@@ -1057,6 +1144,12 @@ async function saveEdit() {
     alert('保存失败: ' + e.message);
   }
 }
+
+// Track dirty state on textarea input
+document.addEventListener('DOMContentLoaded', () => {
+  const ta = document.getElementById('editTextarea');
+  if (ta) ta.addEventListener('input', () => { state.editDirty = true; });
+});
 
 async function removePlaceholder(name) {
   if (!state.currentArticle) return;
