@@ -903,6 +903,96 @@ def api_delete_article(name):
 
 
 # ═══════════════════════════════════════════
+# v2.0: API 设置（读/写 .env）
+# ═══════════════════════════════════════════
+
+def _mask_key(key: str) -> str:
+    """遮掩 API key，只显示首尾字符"""
+    key = (key or "").strip()
+    if not key:
+        return ""
+    if len(key) <= 8:
+        return key[:2] + "***"
+    return key[:3] + "*" * (len(key) - 7) + key[-4:]
+
+
+def _write_dotenv(updates: dict) -> None:
+    """更新 .env 文件中的 key=value（不存在则追加）"""
+    env_path = BASE_DIR / ".env"
+    lines = []
+    if env_path.exists():
+        lines = env_path.read_text(encoding="utf-8").splitlines()
+
+    updated_keys = set()
+    new_lines = []
+    for line in lines:
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#") or "=" not in stripped:
+            new_lines.append(line)
+            continue
+        k, _, _ = stripped.partition("=")
+        k = k.strip()
+        if k in updates:
+            new_lines.append(f"{k}={updates[k]}")
+            updated_keys.add(k)
+        else:
+            new_lines.append(line)
+
+    # 追加未更新过的新 key
+    for k, v in updates.items():
+        if k not in updated_keys:
+            new_lines.append(f"{k}={v}")
+
+    env_path.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
+
+
+@app.route("/api/settings", methods=["GET", "POST"])
+def api_settings():
+    global DEEPSEEK_API_KEY
+
+    if request.method == "GET":
+        deepseek_key = os.environ.get("DEEPSEEK_API_KEY", "")
+        apimart_key = os.environ.get("APIMART_API_KEY", "")
+        return jsonify({
+            "deepseek_configured": bool(deepseek_key),
+            "apimart_configured": bool(apimart_key),
+            "deepseek_masked": _mask_key(deepseek_key),
+            "apimart_masked": _mask_key(apimart_key),
+        })
+
+    # POST: 保存设置
+    data = request.get_json(force=True, silent=True) or {}
+    updates = {}
+
+    # DeepSeek key
+    new_ds = (data.get("deepseek_api_key") or "").strip()
+    if new_ds:
+        updates["DEEPSEEK_API_KEY"] = new_ds
+
+    # APIMart key
+    new_am = (data.get("apimart_api_key") or "").strip()
+    if new_am:
+        updates["APIMART_API_KEY"] = new_am
+
+    if not updates:
+        return jsonify({"ok": False, "message": "没有需要更新的设置"}), 400
+
+    try:
+        _write_dotenv(updates)
+    except Exception as e:
+        return jsonify({"ok": False, "message": f"写入 .env 失败: {e}"}), 500
+
+    # 更新运行时变量
+    if "DEEPSEEK_API_KEY" in updates:
+        os.environ["DEEPSEEK_API_KEY"] = updates["DEEPSEEK_API_KEY"]
+        DEEPSEEK_API_KEY = updates["DEEPSEEK_API_KEY"]
+    if "APIMART_API_KEY" in updates:
+        os.environ["APIMART_API_KEY"] = updates["APIMART_API_KEY"]
+
+    return jsonify({"ok": True, "message": "设置已保存，立即生效"})
+
+
+# ═══════════════════════════════════════════
 # v1.0 旧路由（保留兼容）
 # ═══════════════════════════════════════════
 

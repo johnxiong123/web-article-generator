@@ -321,6 +321,61 @@ body {
 }
 .picker-cancel:hover { border-color: var(--accent); color: var(--accent); }
 
+/* ===== Settings Panel ===== */
+.settings-overlay {
+  display: none;
+  position: fixed; inset: 0; z-index: 600;
+  background: rgba(0,0,0,.35); backdrop-filter: blur(2px);
+  align-items: center; justify-content: center;
+}
+.settings-overlay.show { display: flex; }
+.settings-panel {
+  background: var(--card-bg); border-radius: var(--radius);
+  padding: 28px; max-width: 500px; width: 90%;
+  box-shadow: 0 8px 32px rgba(0,0,0,.15);
+}
+.settings-panel h3 { font-size: 17px; margin-bottom: 4px; }
+.settings-panel .subtitle { font-size: 12px; color: var(--text-secondary); margin-bottom: 20px; line-height: 1.5; }
+
+.settings-field { margin-bottom: 16px; }
+.settings-field label {
+  display: block; font-size: 12px; font-weight: 600;
+  color: var(--text-secondary); margin-bottom: 6px;
+}
+.settings-input-wrap {
+  display: flex; align-items: center; gap: 0;
+  border: 1px solid var(--border); border-radius: 8px;
+  overflow: hidden; transition: border-color .15s;
+}
+.settings-input-wrap:focus-within { border-color: var(--accent); }
+.settings-input-wrap input {
+  flex: 1; padding: 9px 12px; border: none; background: var(--bg);
+  color: var(--text); font-size: 13px; font-family: var(--font-body);
+}
+.settings-input-wrap input:focus { outline: none; }
+.settings-eye {
+  border: none; background: transparent; cursor: pointer;
+  padding: 8px 12px; font-size: 14px; color: var(--text-secondary);
+  transition: color .15s; flex-shrink: 0;
+}
+.settings-eye:hover { color: var(--accent); }
+
+.settings-status {
+  display: block; font-size: 11px; margin-top: 4px;
+}
+.settings-status.configured { color: #4caf50; }
+.settings-status.unconfigured { color: var(--text-secondary); }
+
+.settings-actions {
+  display: flex; gap: 10px; margin-top: 20px;
+}
+.settings-actions .console-btn { flex: 1; margin-top: 0; }
+
+.settings-note {
+  margin-top: 12px; font-size: 12px; color: var(--text-secondary);
+  text-align: center;
+}
+
 /* ===== Candidates (Right Panel) ===== */
 .candidates-header { margin-bottom: 14px; }
 .candidates-prompt {
@@ -513,6 +568,7 @@ body {
       <button class="view-btn" id="btnEdit" onclick="switchMode('edit')">✏️ 编辑</button>
     </div>
     <div class="topbar-right">
+      <button class="theme-toggle" id="settingsBtn" title="API 设置" onclick="openSettings()">⚙️</button>
       <button class="theme-toggle" id="themeToggle" title="切换暗色调">☾</button>
     </div>
   </header>
@@ -640,6 +696,38 @@ body {
     <span id="statusFile">未选择文章</span>
     <span id="statusImages"></span>
     <span id="statusRefresh">💡 提示：编辑完记得保存 · 右侧候选图可拖入排版</span>
+  </div>
+</div>
+
+<!-- API Settings Popup -->
+<div class="settings-overlay" id="settingsOverlay" onclick="if(event.target===this)closeSettings()">
+  <div class="settings-panel">
+    <h3>⚙️ API 设置</h3>
+    <div class="subtitle">配置你的 API Key，所有信息仅保存在本地 .env 文件中</div>
+
+    <div class="settings-field">
+      <label>DeepSeek API Key（生文案）</label>
+      <div class="settings-input-wrap">
+        <input type="password" id="deepseekKey" placeholder="sk-xxxxxxxxxxxxxxxx" spellcheck="false">
+        <button class="settings-eye" onclick="toggleKeyVisibility('deepseekKey', this)" title="显示/隐藏">👁</button>
+      </div>
+      <span class="settings-status" id="deepseekStatus"></span>
+    </div>
+
+    <div class="settings-field">
+      <label>APIMart API Key（生配图）</label>
+      <div class="settings-input-wrap">
+        <input type="password" id="apimartKey" placeholder="sk-xxxxxxxxxxxxxxxx" spellcheck="false">
+        <button class="settings-eye" onclick="toggleKeyVisibility('apimartKey', this)" title="显示/隐藏">👁</button>
+      </div>
+      <span class="settings-status" id="apimartStatus"></span>
+    </div>
+
+    <div class="settings-actions">
+      <button class="console-btn" id="btnSaveSettings" onclick="saveSettings()">💾 保存设置</button>
+      <button class="console-btn secondary" onclick="closeSettings()">取消</button>
+    </div>
+    <div class="settings-note">💡 保存后立即生效，无需重启服务器</div>
   </div>
 </div>
 
@@ -1506,9 +1594,111 @@ async function exportPNG() {
   btn.disabled = false;
 }
 
+/* ===== Settings Panel ===== */
+async function loadSettings() {
+  try {
+    const res = await api('/api/settings');
+    updateSettingsUI(res);
+  } catch(e) {
+    // settings unavailable, leave defaults
+  }
+}
+
+function updateSettingsUI(res) {
+  const dsStatus = document.getElementById('deepseekStatus');
+  const amStatus = document.getElementById('apimartStatus');
+
+  if (res.deepseek_configured) {
+    dsStatus.textContent = '✅ 已配置：' + res.deepseek_masked;
+    dsStatus.className = 'settings-status configured';
+    document.getElementById('deepseekKey').placeholder = res.deepseek_masked;
+  } else {
+    dsStatus.textContent = '⚠️ 未配置，生文案功能不可用';
+    dsStatus.className = 'settings-status unconfigured';
+  }
+
+  if (res.apimart_configured) {
+    amStatus.textContent = '✅ 已配置：' + res.apimart_masked;
+    amStatus.className = 'settings-status configured';
+    document.getElementById('apimartKey').placeholder = res.apimart_masked;
+  } else {
+    amStatus.textContent = '⚠️ 未配置，生配图功能不可用';
+    amStatus.className = 'settings-status unconfigured';
+  }
+}
+
+function openSettings() {
+  document.getElementById('settingsOverlay').classList.add('show');
+  // Clear input fields
+  document.getElementById('deepseekKey').value = '';
+  document.getElementById('apimartKey').value = '';
+  // Toggle back to password
+  document.querySelectorAll('#settingsOverlay input[type="text"]').forEach(el => {
+    el.type = 'password';
+  });
+  loadSettings();
+}
+
+function closeSettings() {
+  document.getElementById('settingsOverlay').classList.remove('show');
+}
+
+function toggleKeyVisibility(inputId, btn) {
+  const input = document.getElementById(inputId);
+  if (input.type === 'password') {
+    input.type = 'text';
+    btn.textContent = '🙈';
+  } else {
+    input.type = 'password';
+    btn.textContent = '👁';
+  }
+}
+
+async function saveSettings() {
+  const dsKey = document.getElementById('deepseekKey').value.trim();
+  const amKey = document.getElementById('apimartKey').value.trim();
+
+  if (!dsKey && !amKey) {
+    alert('请至少填写一个 API Key');
+    return;
+  }
+
+  const btn = document.getElementById('btnSaveSettings');
+  btn.disabled = true;
+  btn.textContent = '⏳ 保存中...';
+
+  try {
+    const res = await api('/api/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        deepseek_api_key: dsKey,
+        apimart_api_key: amKey,
+      }),
+    });
+    if (res.ok) {
+      // Reload settings to show updated masked values
+      await loadSettings();
+      document.getElementById('deepseekKey').value = '';
+      document.getElementById('apimartKey').value = '';
+      alert('✅ ' + (res.message || '设置已保存'));
+      // If keys were empty before and now configured, auto-reload page to enable features
+      closeSettings();
+    } else {
+      alert('❌ 保存失败: ' + (res.message || '未知错误'));
+    }
+  } catch(e) {
+    alert('❌ 网络错误: ' + e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '💾 保存设置';
+  }
+}
+
 /* ===== Start ===== */
 setupResizers();
 init();
+loadSettings();
 </script>
 </body>
 </html>
